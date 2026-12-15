@@ -118,7 +118,7 @@ function noteCard(n) {
 }
 /** For someone's first two days, or until they close it. */
 const greeting = () => prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5;
-const helloCard = () => open(h('article', { className: 'card hello-card t-blush' }, h('button', { className: 'shut', ariaLabel: 'Close the welcome', onclick: e => { e.stopPropagation(); setPref({ greeted: 1 }); drawCards(); } }, icon('x', 16)), mascot('flower', 'idle', 76),
+const helloCard = () => open(h('article', { className: 'card hello-card' }, h('button', { className: 'shut', ariaLabel: 'Close the welcome', onclick: e => { e.stopPropagation(); setPref({ greeted: 1 }); drawCards(); } }, icon('x', 16)), h('img', { className: 'star', src: 'assets/img/star.svg', alt: '', draggable: false }),
   h('p', {}, 'Welcome,'), h('h3', { className: prefs.name.split(' ').some(w => w.length > 10) ? 'longer' : prefs.name.split(' ').some(w => w.length > 7) ? 'long' : '' }, prefs.name || 'friend'), h('small', {}, prefs.name ? 'This desk is yours. Tap + to add something.' : 'Tap here to add your name.')), prefs.name ? `Welcome, ${prefs.name}` : 'Welcome. Add your name', () => dispatchEvent(new Event('nameme')));
 /** Here only while something waits in it. */
 const binCard = () => h('article', { className: 'card folder collection bincard t-peach' }, icon('trash-2', 58), h('h3', {}, 'Bin'), h('small', {}, count(S.lib.bin.length, 'thing', 'things') + ' you deleted'));

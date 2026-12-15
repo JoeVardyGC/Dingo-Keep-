@@ -325,7 +325,8 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 [data-theme=dark] .today.date { background: rgb(240 244 252 / .95); } [data-theme=dark] .today.thought { background: rgb(250 240 238 / .96); }
 [data-theme=dark] .check:not(.done) { background: rgb(0 0 0 / .14); } .settings h2 { color: var(--hero); }
 .howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
-.hello-card { padding: 16px 18px 18px; } .hello-card p { font: 500 16px/20px var(--ui); margin-top: 10px; } .hello-card h3 { font: italic 400 34px/38px 'DM Serif', serif; letter-spacing: -.3px; overflow-wrap: anywhere; } .hello-card small { display: block; margin-top: 8px; font-size: 13px; line-height: 18px; }
+.card.hello-card { min-height: 216px; padding: 14px 18px 18px; justify-content: flex-end; color: #fff; background: radial-gradient(circle at 88% 6%, rgb(255 190 92 / .72), transparent 46%), linear-gradient(140deg, #8427c6, #c92f72 60%, #d4552c) !important; } .card.hello-card .star { width: 118px; height: 127px; object-fit: contain; rotate: 8deg; position: absolute; top: 8px; right: 38px; pointer-events: none; }
+@media (max-width: 599px) { .card.hello-card .star { position: static; width: 92px; height: 99px; margin: 0 0 2px -4px; } } .hello-card p { font: 500 16px/20px var(--ui); margin-top: 10px; } .hello-card h3 { font: italic 400 34px/38px 'DM Serif', serif; letter-spacing: -.3px; overflow-wrap: anywhere; } .hello-card small { display: block; margin-top: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 599px) { .hello-card h3.long { font-size: clamp(18px, 6vw, 28px); line-height: 1.2; } .hello-card h3.longer { font-size: clamp(15px, 4.8vw, 20px); line-height: 1.25; } }
 .hello-card .shut { position: absolute; z-index: 1; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
 /* on a phone the D alone stands for the name */
