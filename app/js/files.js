@@ -38,7 +38,7 @@ function thumb(f) {
 const lines = () => [0, 1, 2, 3, 4].map(() => h('i'));
 /** A sheet of paper showing the file's first page, with its kind on the corner. */
 export function paper(f, badge = true) {
-  const e = h('span', { className: 'paper' }, h('span', { className: 'lines' }, lines()), badge && h('b', { style: `background:${KIND[kindOf(f)][2]}` }, ext(f).slice(0, 4).toUpperCase() || 'FILE'));
+  const e = h('span', { className: 'paper' }, h('span', { className: 'lines' }, lines()), badge && h('b', { style: `background:color-mix(in oklab, ${KIND[kindOf(f)][2]} 70%, #000)` }, ext(f).slice(0, 4).toUpperCase() || 'FILE'));
   thumb(f).then(u => e.prepend(h('img', { src: u, alt: '', draggable: false })), () => {});
   return e;
 }

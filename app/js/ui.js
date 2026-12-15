@@ -125,7 +125,9 @@ function filterFor(id, w, hh, r, height, amount, split) {
 export const circle = (name, label, onclick, size = 40, glyph = 20) => lens(h('button', { className: 'glass circle', ariaLabel: label, title: label, style: `width:${size}px;height:${size}px`, onclick }, typeof name === 'string' ? icon(name, glyph) : name));
 export const back = go => circle('chevron-left', 'Back', go, 40, 22);
 /** A glass capsule; [tint] makes it the vivid one. */
-export const pill = (label, onclick, { tint, name, type } = {}) => h('button', { className: 'pill' + (tint ? ' vivid' : ' glass'), style: tint ? `--tint:${tint}` : null, type: type || 'button', onclick }, name && icon(name, 18), label);
+export const pill = (label, onclick, { tint, name, type } = {}) => h('button', { className: 'pill' + (tint ? ' vivid' : ' glass'), style: tint ? `--tint:${tint}${BRIGHT.includes(tint) ? ';--on:#172033;--deep:100%' : [candy.Tomato, candy.Bubblegum].includes(tint) ? ';--deep:76%' : ''}` : null, type: type || 'button', onclick }, name && icon(name, 18), label);
+/** Too light for white words: these get dark ones. */
+const BRIGHT = ['#FF9F0A', '#FFC21A', '#34C759', '#00BFB3'];
 export const candy = { Tomato: '#FF5B4F', Tangerine: '#FF9F0A', Lemon: '#FFC21A', Lime: '#34C759', Mint: '#00BFB3', Sky: '#0A84FF', Grape: '#5E5CE6', Bubblegum: '#FF4F8B' };
 
 // ---- menus, dialogs, sheets, toasts --------------------------------------------------------------
