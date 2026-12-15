@@ -74,11 +74,11 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 @keyframes push { from { opacity: 0; transform: translateY(34px) scale(.97); } 35% { opacity: 1; } } @keyframes pop { to { opacity: 0; transform: translateY(18px) scale(.98); } }
 
 /* ---- the desk ---- */
-.desktop { padding: 0 max(16px, env(safe-area-inset-right)) 168px max(16px, env(safe-area-inset-left)); } .desktop .top { padding-inline: 6px 4px; } .desktop .title { padding: 20px 6px 10px; }
+.desktop { --side: 22px; padding: 0 max(var(--side), env(safe-area-inset-right)) 168px max(var(--side), env(safe-area-inset-left)); } .desktop .top { padding-inline: 6px 4px; } .desktop .title { padding: 20px 6px 10px; }
 .title.notes { font: 600 44px/50px Fraunces, serif; font-variation-settings: 'SOFT' 50; letter-spacing: -.8px; } .title.todo { font: 800 44px/50px Doto, monospace; font-variation-settings: 'ROND' 60; letter-spacing: 0; }
 .title.images { font: italic 400 44px/50px Jakarta, sans-serif; letter-spacing: -1.4px; } .title.audio { font: 400 44px/50px Bricolage, sans-serif; font-variation-settings: 'wdth' 100; }
 #state { height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 500; font-size: 13px; } #state + .circle { margin-left: 0; }
-.chips { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 14px -16px 8px; padding: 4px 20px 12px; }
+.chips { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 14px calc(0px - var(--side, 16px)) 8px; padding: 4px var(--side, 20px) 12px; }
 .chip { flex: none; height: 46px; padding: 0 22px; border-radius: 23px; font-size: 16px; transition: scale .4s var(--spring), background .26s; } .chip.on { background: var(--pick, rgb(238 242 126 / .94)); color: #1c2433; }
 #find { display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 23px; padding: 0 16px; margin: 4px 4px 0; max-width: 520px; } #find input { flex: 1; min-width: 0; font-size: 16px; }
 .cards { display: flex; gap: 12px; align-items: flex-start; } .col { flex: 1 1 0; min-width: 0; display: grid; gap: 12px; }
@@ -252,7 +252,7 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 /* ---- more room: the middle first, then out to the edges ---- */
 .daily p { font-style: italic; font-size: 15px; line-height: 21px; -webkit-line-clamp: 5; }
 @media (min-width: 600px) {
-  .desktop > :is(.top, .title, .cards, .bento, #find) { width: min(100%, var(--span, 100%)); margin-inline: auto; } .desktop { padding-inline: 24px; } .cards, .bento { gap: 14px; } .col { gap: 14px; }
+  .desktop > :is(.top, .title, .cards, .bento, #find) { width: min(100%, var(--span, 100%)); margin-inline: auto; } .desktop { --side: clamp(36px, 7vw, 150px); } .cards, .bento { gap: 14px; } .col { gap: 14px; }
   .desktop .title { text-align: center; font-size: 54px; line-height: 62px; padding-top: 10px; } .desktop .chips { justify-content: safe center; margin-inline: 0; margin-bottom: 14px; } #find { margin-block: 6px 12px; max-width: 560px; }
   .desktop.files > * { width: 100%; max-width: 860px; } .files .title { text-align: center; } .settings .title { text-align: center; font-size: 50px; line-height: 58px; } .settings .sheetof { max-width: 680px; } .work { max-width: 680px; padding-top: 18px; }
   .mark { width: 132px; height: 52px; }
@@ -325,5 +325,5 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 @media (prefers-contrast: more) { :root { --soft: var(--ink); --faint: var(--ink); --line: currentColor; } }
 [data-theme=dark] .today.date { background: rgb(240 244 252 / .95); } [data-theme=dark] .today.thought { background: rgb(250 240 238 / .96); }
 [data-theme=dark] .check:not(.done) { background: rgb(0 0 0 / .14); } .settings h2 { color: var(--hero); }
-.greet { font: 600 19px/26px var(--ui); color: var(--hero); overflow-wrap: anywhere; margin: 8px 0 -10px; padding: 0 8px; } .howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
-@media (min-width: 700px) { .desktop .greet { text-align: center; font-size: 22px; line-height: 30px; } }
+.greet { font: 400 21px/34px var(--ui); letter-spacing: -.2px; color: var(--hero); overflow-wrap: anywhere; margin: 12px 0 -12px; padding: 0 8px; } .greet em { font: italic 400 29px/34px 'DM Serif', serif; letter-spacing: -.2px; } .howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
+@media (min-width: 700px) { .desktop .greet { text-align: center; font-size: 25px; line-height: 42px; } .desktop .greet em { font-size: 37px; line-height: 42px; } }

@@ -244,7 +244,7 @@ let cards = [];
 /** How many columns [page] gets for [wanted]: two on a phone; on more room the middle of the screen first, then out to its edges. */
 export function spread(page, wanted, most = 8) {
   if (innerWidth < 600) { page.style.removeProperty('--span'); return 2; }
-  const room = page.clientWidth - 48, wide = innerWidth > 2200 ? 350 : innerWidth < 1000 ? 250 : 300, fit = Math.max(2, Math.floor((room + 14) / (wide + 14))), n = Math.max(2, Math.min(fit, wanted, most));
+  const side = getComputedStyle(page), room = page.clientWidth - parseFloat(side.paddingLeft) - parseFloat(side.paddingRight), wide = innerWidth > 2200 ? 350 : innerWidth < 1000 ? 250 : 300, fit = Math.max(2, Math.floor((room + 14) / (wide + 14))), n = Math.max(2, Math.min(fit, wanted, most));
   page.style.setProperty('--span', `${n === fit && n < most ? room : n * (wide + 14) - 14}px`);
   return n;
 }
@@ -321,7 +321,7 @@ export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
   const hi = nav.shelf === 'All' && !nav.folder ? greeting() : '';
-  if (($('#greet')?.textContent || '') !== hi) { $('#greet')?.remove(); if (hi) $('#deskname').before(h('p', { id: 'greet', className: 'greet' }, hi)); }
+  if (($('#greet')?.textContent || '') !== hi) { $('#greet')?.remove(); if (hi) $('#deskname').before(h('p', { id: 'greet', className: 'greet' }, prefs.name ? ['Welcome, ', h('em', {}, prefs.name)] : hi)); }
   if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;
