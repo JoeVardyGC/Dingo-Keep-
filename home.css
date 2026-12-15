@@ -10,6 +10,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 @media (prefers-color-scheme: dark) { body::before { background: linear-gradient(135deg, #123a7c, #14123a 45%, #5a2aa8); } }
 header, main, footer { width: min(1160px, 100% - 40px); margin-inline: auto; }
 header { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font: 700 34px/1 Outfit, sans-serif; letter-spacing: -.033em; }
 a { color: var(--link); } :focus-visible { outline: 3px solid #0a84ff; outline-offset: 3px; }
 .plain { font: 600 16px/24px Outfit, sans-serif; color: var(--ink); text-decoration: none; padding: 12px 20px; border: 0; border-radius: 99px; background: light-dark(rgb(255 255 255 / .42), rgb(255 255 255 / .12)); cursor: pointer; } .plain:hover { background: light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .2)); }
 .button { display: inline-block; font-weight: 600; font-size: 19px; color: #fff; text-decoration: none; padding: 15px 34px; border-radius: 99px; background: #0866d0; box-shadow: 0 10px 26px rgb(8 70 160 / .3); } .button:hover { background: #0757b4; }
