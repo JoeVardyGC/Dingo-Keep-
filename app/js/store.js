@@ -37,6 +37,7 @@ export function add(kind, fields = {}) {
   };
   set({ notes: [n, ...S.lib.notes] });
   touched();
+  if (kind === 'Voice') tried('voice'); else if (kind === 'Map') tried('map');
   return n;
 }
 /** This person's theme, name and card order, kept with their notes. */
@@ -90,6 +91,8 @@ export function removeFolder(id) {
   });
   touched();
 }
+/** Ticks a step of the first list once it's been tried. */
+export function tried(step) { if (note('start-list')?.items.some(i => i.id === step && !i.done)) tick('start-list', step); }
 export function tick(id, item) {
   patch(id, { items: note(id).items.map(i => (i.id === item ? { ...i, done: !i.done, completedAt: i.done ? undefined : Date.now() } : i)) });
 }
@@ -172,20 +175,30 @@ export async function start(drive, who, demo = false) {
   Object.assign(S, { drive, account: who, demo });
   if (first) { S.status = 'loading'; tell('open'); }
   await sync();
-  // only a Drive that has never held anything: whoever deleted these cards doesn't get them back
-  const l = S.lib;
-  if (first && S.status === 'saved' && !l.notes.length && !l.folders.length && !l.files.length && !Object.keys(l.deletedNotes).length) {
-    const guide = await fetch('assets/welcome.pdf').then(r => (r.ok ? r.blob() : null)).catch(() => null), now = Date.now();
-    if (S.lib.notes.length) return;
-    set({ notes: starter(keepMedia) });
-    if (guide) set({ files: [{ id: 'start-pdf', name: 'Welcome to Dingo.pdf', media: keepMedia(guide, 'pdf'), size: guide.size, starred: false, folder: '', created: now, updated: now, opened: now }] });
-    touched();
-  }
+  // whoever deleted the first cards doesn't get them back
+  if (!first || S.status !== 'saved' || S.lib.deletedNotes['start-list']) return;
+  const held = note('start-list'), old = note('start-note'), bare = !S.lib.notes.length && !S.lib.files.length;
+  if (held && !held.items.some(i => i.id === '1')) return;
+  const guide = !bare || S.lib.deletedFiles['start-pdf'] ? null : await fetch('assets/welcome.pdf').then(r => (r.ok ? r.blob() : null)).catch(() => null), now = Date.now();
+  // someone with notes already gets only the list; the first version's list and note give way to these, unless they've been written in
+  const cards = starter(keepMedia).filter(n => n.id === 'start-list' || (bare && !S.lib.deletedNotes[n.id]));
+  set({ notes: [...cards.map(n => (held && n.id === 'start-list' ? { ...n, updated: after(held.updated), folder: held.folder, moved: held.moved } : n)), ...S.lib.notes.filter(n => n.id !== 'start-list' && !(n === old && n.updated <= n.created))],
+    ...(old && old.updated <= old.created ? { deletedNotes: { ...S.lib.deletedNotes, 'start-note': after(old.updated) } } : {}) });
+  if (guide) set({ files: [{ id: 'start-pdf', name: 'Welcome to Dingo.pdf', media: keepMedia(guide, 'pdf'), size: guide.size, starred: false, folder: '', created: now, updated: now, opened: now }, ...S.lib.files] });
+  touched(); tell('remote'); if (!held) tell('new');
+}
+/** Everything the app keeps in this person's Drive goes; then they're signed out. */
+export async function eraseAll() {
+  clearTimeout(timer); if (running) await running;
+  clearTimeout(timer);
+  const { drive } = S; S.drive = null;
+  try { for (const f of await drive.list()) await drive.remove(f.id); } catch (e) { S.drive = drive; throw e; }
+  signOut();
 }
 export const unsaved = () => !S.demo && (S.dirty || S.sending);
 export function signOut() {
   // the next person on this device starts with nothing of theirs
-  if (!S.demo) try { localStorage.removeItem(ACCOUNT); localStorage.removeItem('dingo.look'); } catch { /* nothing kept */ }
+  if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
   S.dirty = S.sending = false; location.reload();
 }
 

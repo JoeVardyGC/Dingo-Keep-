@@ -1,13 +1,16 @@
 // The shell: which screen shows, and what is drawn again when something changes.
 import { CLIENT_ID } from './config.js';
 import { fileOf, folderOf, isEmpty, locked, note, remembered, removeNote, S, signIn, speakThrough, start, watch } from './store.js';
-import { $, applyLook, candy, takeLook, h, menuOpen, pill, toast } from './ui.js';
+import { $, applyLook, takeLook, h, menuOpen, prefs, toast } from './ui.js';
 import { back, go, nav, onMove, swap } from './nav.js';
-import { deskScreen, drawCards, drawDock, drawState, fanOpen, newNote, openSearch, setFan } from './desk.js';
+import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, openSearch, setFan } from './desk.js';
 import { growAll, noteScreen } from './editor.js';
 import { mapEditor } from './mapeditor.js';
 import { photoScreen } from './photoeditor.js';
-import { settingsScreen, thoughtsScreen, todayScreen } from './pages.js';
+import { nameMe, thoughtsScreen, todayScreen } from './pages.js';
+import { settingsScreen } from './settings.js';
+import { lockNow } from './lock.js';
+import { welcome } from './welcome.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { viewer } from './viewer.js';
@@ -72,7 +75,8 @@ function refresh() {
 let shown = '';
 watch(what => {
   if (what === 'remote') takeLook();
-  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); draw(); return; }
+  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); draw(); lockNow(); return; }
+  if (what === 'new') { if (!document.querySelector('dialog.locked')) welcome(); return; }
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();
   if (nav.file && !fileOf(nav.file)) { if (what === 'remote') { toast('This file was deleted on another device.'); back(); } return; }
@@ -97,9 +101,13 @@ addEventListener('keydown', e => {
   else if (!field && !mod && !e.altKey && !nav.note && !nav.settings && !nav.file && !nav.tool && e.key.toLowerCase() === 'n') { e.preventDefault(); newNote('Text'); }
 });
 
+addEventListener('nameme', nameMe);
+addEventListener('home', () => { stale = true; newDock(); if (keys.base === `desk ${nav.shelf}`) { keys.base = ''; draw(nav); } });
+addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 'touch' && e.target.closest?.('button,[role=button],a')) navigator.vibrate?.(8); }, { passive: true });
+
 // ---- opening -----------------------------------------------------------------------------------
 document.body.classList.add('welcoming');
-$('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('span', { className: 'mark' }), h('h1', { className: 'title all' }, 'Dingo'),
+$('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('h1', {}, h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' })),
   h('p', {}, 'Notes, lists, voice memos, photos and PDFs in one beautiful place, kept in your own Google Drive.'),
   h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google')),
   h('p', { className: 'small' }, 'The app can only open its own folder in your Drive. ', h('a', { href: '../privacy.html' }, 'Privacy policy')))));

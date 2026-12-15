@@ -112,7 +112,7 @@ export function filesScreen() {
   };
   const flip = id => { if (!chosen.delete(id)) chosen.add(id); draw(); };
   const row = f => h('div', { className: 'filerow' + (chosen.has(f.id) ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); fileMenu(f.id, { x: e.clientX, y: e.clientY }); } },
-    h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(chosen.has(f.id)), ariaLabel: 'Select ' + f.name, onclick: () => flip(f.id) }, paper(f), h('i', {}, icon('check', 16))),
+    h('button', { className: 'pickfile', role: 'checkbox', ariaChecked: String(chosen.has(f.id)), ariaLabel: 'Select ' + f.name, onclick: () => flip(f.id) }, paper(f), h('i', {}, icon('check', 16))),
     h('button', { className: 'open', onclick: () => (chosen.size ? flip(f.id) : openIt(f)) }, h('b', {}, bare(f)), h('small', {}, `${when(last(f))}, ${size(f.size)}`)), f.starred && icon('star', 16),
     h('button', { className: 'more', ariaLabel: 'Options for ' + f.name, onclick: e => fileMenu(f.id, e.currentTarget) }, icon('ellipsis', 20)));
   const list = () => {

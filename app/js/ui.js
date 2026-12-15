@@ -1,5 +1,5 @@
 // The app's controls: glass, icons, menus, dialogs, sheets, toasts (ui/glass/*.kt).
-import { keepLook, locked, S, url } from './store.js';
+import { keepLook, locked, S, tried, url } from './store.js';
 
 export const $ = s => document.querySelector(s);
 /** An element. Text always goes in as text, so nothing in a note can run as page code. */
@@ -29,7 +29,7 @@ const PRESETS = {
   Crystal: { blur: 0.3, h: 1.5, a: 1.6, tint: 0.6, sat: 1.7, split: true }, Lite: { blur: 0, h: 0, a: 0, tint: 1.4, sat: 1 },
 };
 export const presets = Object.keys(PRESETS);
-const DEFAULTS = { theme: 'system', glass: 'Crystal', wallpaper: 'Aurora', solid: false, systemFont: false, name: '', order: {}, picture: '', pictureName: '' };
+const DEFAULTS = { theme: 'system', glass: 'Crystal', wallpaper: 'Aurora', solid: false, systemFont: false, clean: false, labels: false, haptics: true, shelves: [], shelvesOff: [], createOff: [], shortcut: 'Voice', thought: true, night: false, awake: false, findCount: true, voiceLang: '', voiceRate: 1, suggest: true, name: '', order: {}, picture: '', pictureName: '' };
 export const prefs = { ...DEFAULTS };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('dingo.look') || '{}')); } catch { /* the app's own look */ }
 /** What goes to Drive: everything but the picture's bytes, which go as a file. */
@@ -37,6 +37,7 @@ const shared = () => { const { picture, ...look } = prefs; return look; };
 export function setPref(fields) {
   Object.assign(prefs, fields);
   keep(); keepLook(shared());
+  for (const [k, step] of [['theme', 'theme'], ['wallpaper', 'wallpaper'], ['name', 'name'], ['shelves', 'home'], ['shelvesOff', 'home'], ['createOff', 'home'], ['shortcut', 'home']]) if (k in fields) tried(step);
 }
 function keep() {
   try { localStorage.setItem('dingo.look', JSON.stringify(prefs)); } catch { toast('Couldn’t keep that on this device.'); }
@@ -64,7 +65,7 @@ let pictureUrl = '';
 export function applyLook() {
   const root = document.documentElement, g = PRESETS[prefs.glass] || PRESETS.Crystal;
   root.dataset.theme = isDark() ? 'dark' : 'light';
-  root.dataset.wallpaper = prefs.wallpaper; root.toggleAttribute('data-solid', prefs.solid); root.toggleAttribute('data-system-font', prefs.systemFont);
+  root.dataset.wallpaper = prefs.wallpaper; root.toggleAttribute('data-solid', prefs.solid || prefs.clean); root.toggleAttribute('data-clean', prefs.clean); root.toggleAttribute('data-labels', prefs.labels); root.toggleAttribute('data-system-font', prefs.systemFont);
   root.style.setProperty('--gblur', g.blur); root.style.setProperty('--gtint', g.tint); root.style.setProperty('--gsat', g.sat);
   $('meta[name=theme-color]').content = isDark() ? '#0a0b1e' : BAR[prefs.wallpaper] || '#a8bee3';
   if (prefs.picture && prefs.wallpaper === 'Custom' && pictureUrl !== prefs.picture.length) {
@@ -87,7 +88,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
 function bend(e) {
   const g = PRESETS[prefs.glass] || PRESETS.Crystal, w = e.offsetWidth, h2 = e.offsetHeight;
-  if (!g.a || prefs.solid || !w || !h2 || w > 700) { e.style.backdropFilter = ''; return; }
+  if (!g.a || prefs.solid || prefs.clean || !w || !h2 || w > 700) { e.style.backdropFilter = ''; return; }
   const r = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, w / 2, h2 / 2), id = `lens-${w}-${h2}-${Math.round(r)}-${prefs.glass}`;
   if (!maps.has(id)) { maps.set(id, filterFor(id, w, h2, r, 12 * g.h, 24 * g.a, g.split)); $('#lenses').append(maps.get(id)); }
   e.style.backdropFilter = `blur(${2 * g.blur}px) url(#${id}) saturate(${g.sat})`;

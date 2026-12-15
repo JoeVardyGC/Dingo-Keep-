@@ -1,5 +1,5 @@
 // The camera's two jobs: scanning paper into a PDF, and reading (or making) QR codes.
-import { add } from './store.js';
+import { add, tried } from './store.js';
 import { keep } from './files.js';
 import { candy, circle, dialog, h, icon, pickFiles, pill, saveBlob, toast } from './ui.js';
 import { go } from './nav.js';
@@ -98,7 +98,7 @@ export function scanScreen() {
       looks(); show(); root.append(over);
     });
   }
-  function save() { done.disabled = true; combine(pages.map(p => p.blob)).then(b => keep(b, `Scan ${today()}.pdf`), () => { done.disabled = false; toast('The PDF couldn’t be made. Try again.'); }); }
+  function save() { done.disabled = true; combine(pages.map(p => p.blob)).then(b => { keep(b, `Scan ${today()}.pdf`); tried('scan'); }, () => { done.disabled = false; toast('The PDF couldn’t be made. Try again.'); }); }
   root.append(view, strip, h('div', { className: 'shootbar' }, choose, shoot, h('i')));
   camera(video).catch(e => { if (video.wanted) { video.replaceWith(h('p', { className: 'tell' }, why(e))); shoot.disabled = true; } });
   root.quit = () => off(video); draw();

@@ -25,6 +25,21 @@ export async function pageText(doc, n) {
   const { items } = await (await doc.getPage(n)).getTextContent();
   return items.map(i => (i.str || '') + (i.hasEOL ? '\n' : '')).join('').trim();
 }
+/** Where [words] are on page [n], as shares of it. Words split between two pieces of text are found too. */
+export async function findOn(doc, n, words) {
+  const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), { items } = await page.getTextContent(), out = [];
+  let text = ''; const bits = [];
+  for (const i of items) { if (!i.str && !i.hasEOL) continue; bits.push({ i, from: text.length, to: text.length + (i.str || '').length }); text += (i.str || '') + (i.hasEOL ? ' ' : ''); }
+  const low = text.toLowerCase();
+  for (let at = low.indexOf(words); at >= 0 && low.length === text.length; at = low.indexOf(words, at + words.length)) {
+    const b = bits.find(x => x.to > at);
+    if (!b) break;
+    const len = b.to - b.from, a = Math.max(0, at - b.from) / len, z = Math.min(len, at + words.length - b.from) / len, [p, q, , , x, y] = b.i.transform, size = Math.hypot(p, q) || 1, ux = p / size, uy = q / size, tall = b.i.height || size;
+    const ends = [[a, -0.2], [z, -0.2], [a, 0.9], [z, 0.9]].map(([s, t]) => v.convertToViewportPoint(x + ux * b.i.width * s - uy * tall * t, y + uy * b.i.width * s + ux * tall * t)), xs = ends.map(e => e[0]), ys = ends.map(e => e[1]);
+    out.push({ n, x: Math.min(...xs) / v.width, y: Math.min(...ys) / v.height, w: (Math.max(...xs) - Math.min(...xs)) / v.width, h: (Math.max(...ys) - Math.min(...ys)) / v.height });
+  }
+  return out;
+}
 export const toJpeg = (canvas, quality = 0.9) => new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
 
 async function edit(blob) {

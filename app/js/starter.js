@@ -1,4 +1,4 @@
-// What a new person finds on the desk: a list, the thought of the day, and a voice note to play.
+// What a new person finds on the desk: a list of things to try, and a voice note to play.
 /** Two seconds of a soft chime, as a WAV. */
 function tone() {
   const rate = 8000, n = rate * 2, b = new DataView(new ArrayBuffer(44 + n * 2));
@@ -13,8 +13,7 @@ export function starter(keep) {
   const now = Date.now(), base = { body: '', images: [], items: [], wave: [], duration: 0, pinned: false, folder: '', moved: 0 };
   const item = (id, text) => ({ id, text, done: false });
   return [
-    { ...base, id: 'start-list', kind: 'List', title: 'Get started', items: [item('1', 'Choose a theme'), item('2', 'Change the wallpaper'), item('3', 'Record a voice note'), item('4', 'Scan a paper'), item('5', 'Combine two PDFs')], created: now, updated: now },
+    { ...base, id: 'start-list', kind: 'List', title: 'Get started', items: [item('theme', 'Choose a theme'), item('wallpaper', 'Change the wallpaper'), item('name', 'Add your name'), item('thought', 'Read the thought of the day'), item('home', 'Arrange your home screen'), item('voice', 'Record a voice note'), item('map', 'Draw a mind map'), item('scan', 'Scan a paper')], created: now, updated: now },
     { ...base, id: 'start-voice', kind: 'Voice', title: 'Tap to play', audio: keep(tone(), 'wav'), duration: 2000, wave: Array.from({ length: 48 }, (_, i) => 0.2 + 0.7 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.21))), created: now - 1, updated: now - 1 },
-    { ...base, id: 'start-note', kind: 'Text', title: 'Thought of the day', body: 'Every day is a fresh start. Embrace it with **hope and courage**, and let each moment inspire you to grow and shine **brighter** than before.', created: now - 2, updated: now - 2 },
   ];
 }

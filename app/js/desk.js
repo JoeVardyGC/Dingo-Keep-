@@ -4,6 +4,7 @@ import { $, askText, candy, circle, clock, count, dialog, faceOf, glyph, h, icon
 import { back, go, nav, swap } from './nav.js';
 import { mapPicture, readMap } from './mind.js';
 import { importSound, play, playing, recording, startRecording } from './recorder.js';
+import { thoughtFor } from './thoughts.js';
 import { mascot } from './mascot.js';
 import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCard } from './files.js';
 import { photosToPdf } from './tools.js';
@@ -23,6 +24,11 @@ const EMPTY = {
 };
 const ICONS = ['📁', '📚', '📝', '🎓', '🔬', '🧪', '📐', '🧮', '🧠', '💡', '🎨', '🎵', '💼', '🏠', '✈️', '❤️'];
 let find = '', dragged = false;
+/** The button beside +: [label, icon, what it does]. */
+export const SHORTCUTS = { Voice: ['Voice note', 'mic', () => record()], Scan: ['New scan', 'file-scan', () => go({ tool: { name: 'scan' } })], Qr: ['QR scanner', 'qr-code', () => go({ tool: { name: 'qr' } })], Note: ['New note', 'square-pen', () => newNote('Text')], List: ['To-do list', 'list-checks', () => newNote('List')], None: ['None', '', null] };
+export const shelvesInOrder = () => { const all = Object.keys(SHELVES), mine = prefs.shelves.filter(k => all.includes(k)); return [...mine, ...all.filter(k => !mine.includes(k))]; };
+/** Where each step of the first list is tried. */
+const TRY = { theme: () => go({ settings: true }), wallpaper: () => go({ settings: true }), home: () => go({ settings: true }), name: () => dispatchEvent(new Event('nameme')), thought: () => go({ page: 'thoughts' }), voice: () => record(), map: () => newNote('Map'), scan: () => go({ tool: { name: 'scan' } }) };
 
 export const newNote = (kind, fields = {}) => go({ note: add(kind, { folder: nav.page === 'desk' ? nav.folder : '', ...fields }).id });
 export const record = () => startRecording(drawDock);
@@ -44,10 +50,10 @@ function items() {
     default: {
       const out = all.filter(n => !n.folder).map(of), pics = pictures();
       const put = (at, ...x) => out.splice(Math.min(at, out.length), 0, ...x), rows = recent();
-      if (!all.length && !folders.length && !rows.length) return [];
+      if (!all.length && !folders.length && !rows.length && !prefs.thought) return [];
       // the phone's places for them: Recent second, Files fourth, the pictures after it, Pdf seventh
       if (rows.length) put(1, { key: 'recent', rows });
-      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); put(2, ...folders.map(fold));
+      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); put(2, ...folders.map(fold));
       return out;
     }
   }
@@ -68,7 +74,7 @@ const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
 const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
-  const e = it.d ? open(docCard(it.d, toneOf(it.d.id)), it.d.name, () => openIt(it.d)) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
+  const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? open(docCard(it.d, toneOf(it.d.id)), it.d.name, () => openIt(it.d)) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
     : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key;
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
@@ -86,7 +92,7 @@ function noteCard(n) {
   if (locked(n)) return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'Locked'), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
   if (n.kind === 'Voice') return voiceCard(n);
   if (n.kind === 'List') {
-    const all = (n.items || []).filter(i => i.text.trim()), pills = all.slice(0, 4).map(i => h('button', { className: 'check' + (i.done ? ' done' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (!dragged) tick(n.id, i.id); } },
+    const all = (n.items || []).filter(i => i.text.trim()), pills = all.slice(0, 4).map(i => h('button', { className: 'check' + (i.done ? ' done' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (dragged) return; const go1 = n.id === 'start-list' && !i.done && !e.target.closest('i') && TRY[i.id]; if (go1) go1(); else tick(n.id, i.id); } },
       h('i', {}, i.done && icon('check', 14)), h('span', {}, i.text)));
     return open(h('article', { className: 'card list t-sage' }, h('h3', {}, titleOf(n)), pills, all.length > 4 && h('p', { className: 'more' }, `${all.length - 4} more`), !all.length && h('p', { className: 'more' }, 'Nothing on it yet'), pinMark(n)), name, show);
   }
@@ -98,6 +104,8 @@ function noteCard(n) {
   const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 400);
   return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
 }
+/** The app's own thought, a new one every day. */
+function thoughtOfDay() { return h('article', { className: 'card note t-paper daily' }, h('h3', {}, 'Thought of the day'), h('p', {}, `“${thoughtFor()[0]}”`), h('time', {}, shortDate(Date.now()))); }
 const TEXTURE = [0.94, 1, 0.9, 1, 0.96, 1, 0.92];
 export function voiceCard(n) {
   const w = n.wave?.length ? n.wave : [0.5], bars = Array.from({ length: 15 }, (_, i) => {
@@ -220,11 +228,18 @@ function hold(e, show) {
   });
 }
 let cards = [];
+/** How many columns [page] gets for [wanted]: two on a phone; on more room the middle of the screen first, then out to its edges. */
+export function spread(page, wanted, most = 8) {
+  if (innerWidth < 600) { page.style.removeProperty('--span'); return 2; }
+  const room = page.clientWidth - 48, wide = innerWidth > 2200 ? 350 : innerWidth < 1000 ? 250 : 300, fit = Math.max(2, Math.floor((room + 14) / (wide + 14))), n = Math.max(2, Math.min(fit, wanted, most));
+  page.style.setProperty('--span', `${n === fit && n < most ? room : n * (wide + 14) - 14}px`);
+  return n;
+}
 /** Cards into columns, each going where there is most room, as the phone lays them. */
 function layCards() {
   const box = $('#cards');
   if (!box || !cards.length) return;
-  const n = innerWidth < 600 ? 2 : Math.max(2, Math.floor((box.clientWidth + 12) / 272)), cols = Array.from({ length: Math.min(n, 8) }, () => h('div', { className: 'col' }));
+  const n = spread(box.closest('.page'), Math.max(Math.min(cards.length, 3), Math.ceil(cards.length / 2))), cols = Array.from({ length: n }, () => h('div', { className: 'col' }));
   box.replaceChildren(...cols);
   const tall = cols.map(() => 0);
   for (const c of cards) { const i = tall.indexOf(Math.min(...tall)); cols[i].append(c); tall[i] += c.offsetHeight + 12; }
@@ -265,7 +280,7 @@ export function deskScreen() {
   const screen = h('div', { className: 'page desktop' },
     h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 40, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), more),
     h('h1', { className: `title ${f ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : SHELVES[shelf][1]),
-    !f && h('nav', { className: 'chips', ariaLabel: 'Shelves' }, Object.entries(SHELVES).map(([k, [label]]) => lens(h('button', { className: 'chip glass' + (k === shelf ? ' on' : ''), ariaCurrent: k === shelf ? 'page' : null, onclick: () => { if (k !== nav.shelf) swap({ shelf: k }); } }, label)))),
+    !f && h('nav', { className: 'chips', ariaLabel: 'Shelves' }, shelvesInOrder().filter(k => !prefs.shelvesOff.includes(k)).map(k => [k, SHELVES[k]]).map(([k, [label]]) => lens(h('button', { className: 'chip glass' + (k === shelf ? ' on' : ''), ariaCurrent: k === shelf ? 'page' : null, onclick: () => { if (k !== nav.shelf) swap({ shelf: k }); } }, label)))),
     h('div', { id: 'cards', className: 'cards' }));
   return screen;
 }
@@ -295,7 +310,7 @@ export function drawState() {
 
 // ---- the dock --------------------------------------------------------------------------------------
 let fan = false;
-const FAN = () => [
+export const CREATE = () => [
   ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
   ['Photo note', 'camera', candy.Bubblegum, photoNote], ['New folder', 'folder-plus', candy.Lime, () => nameFolder()],
   ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, photosToPdf],
@@ -310,7 +325,7 @@ export async function addPhotos(id, files) {
 export function setFan(on) { if (fan !== on) { fan = on; drawDock(); if (on) $('.fan button')?.focus({ preventScroll: true }); } }
 export const fanOpen = () => fan;
 export function drawDock() {
-  const box = $('#dock'), rec = recording(), here = !nav.note && !nav.settings && !nav.file && !nav.tool && ['desk', 'thoughts', 'files', 'tools'].includes(nav.page) && !!S.account;
+  const box = $('#dock'), rec = recording(), here = !nav.note && !nav.settings && !nav.file && !nav.tool && ['desk', 'files', 'tools'].includes(nav.page) && !!S.account;
   box.hidden = !here && !rec;
   if (!here) fan = false;
   if (rec) {
@@ -322,13 +337,16 @@ export function drawDock() {
     addEventListener('voicebeat', tickOn);
     return box.replaceChildren(lens(bar));
   }
-  const acts = FAN(), shut = () => setFan(false);
+  const side = SHORTCUTS[prefs.shortcut] || SHORTCUTS.Voice;
+  const acts = CREATE().filter(a => !prefs.createOff.includes(a[0])), shut = () => setFan(false);
   if (box.querySelector('.plus') && !fan) { const old = box.querySelector('.fan'); if (old) { old.classList.add('out'); } }
   const plus = box.querySelector('.plus') || h('button', { className: 'plus', ariaLabel: 'Create', onclick: () => setFan(!fan) }, icon('plus', 28));
   plus.ariaExpanded = String(fan);
-  if (!plus.isConnected) box.replaceChildren(lens(h('div', { className: 'dock glass' }, plus, h('button', { className: 'mic', ariaLabel: 'Record a voice note', title: 'Record a voice note', onclick: record }, icon('mic', 24)))));
+  if (!plus.isConnected) box.replaceChildren(lens(h('div', { className: 'dock glass' }, plus, prefs.shortcut !== 'None' && h('button', { className: 'mic', ariaLabel: side[0], title: side[0], onclick: side[2] }, icon(side[1], 24)))));
   box.querySelectorAll('.fan,.scrim').forEach(x => { if (fan) x.remove(); else { x.classList.add('out'); setTimeout(() => x.remove(), 220); } });
   if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan', role: 'menu' }, acts.map(([label, name, colour, act], i) =>
     h('button', { role: 'menuitem', style: `animation-delay:${(acts.length - 1 - i) * 26}ms`, onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 20)), label))));
 }
+/** The dock afresh, when what it holds was changed in Settings. */
+export function newDock() { const b = $('#dock'); if (!recording()) b.replaceChildren(); drawDock(); }
 addEventListener('namevoice', e => { if (note(e.detail)) nameVoice(e.detail); });

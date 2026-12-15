@@ -7,8 +7,9 @@ Made by **Musah Abubakar Sadik - Joe Vardy**, Techloom Ghana.
 ## What it does
 
 - Notes, to-do lists, mind maps, voice notes, photo notes, folders, themes and a thought of the day
-- Files and PDFs: open, read aloud, fill and sign, combine, split, reorder, crop, compress, convert to and from pictures and text
+- Files and PDFs: open, find, night mode, read aloud, fill and sign, combine, split, reorder, crop, compress, convert to and from pictures and text
 - Scan paper into a PDF with the camera; scan or make QR codes
+- Settings as in Artefact: appearance, wallpapers, glass, home categories, shortcuts, reading, app lock and library export
 - Everything is done in the browser. There is no server: your content goes only to your own Drive
 
 ## Run it

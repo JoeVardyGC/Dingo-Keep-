@@ -1,10 +1,12 @@
 // The Tools screen (ui/desk/ToolsScreen.kt) and what each tool does.
 import { add, addFile, addFolder, blobOf, fileOf, keepMedia } from './store.js';
 import { bare, bring, choosePdf, keep, kindOf, openIt, paper, recent, size } from './files.js';
-import { candy, circle, count, dialog, h, icon, menu, pickFiles, pill, sheet, shrink, toast } from './ui.js';
+import { candy, circle, count, dialog, h, icon, menu, pickFiles, pill, prefs, sheet, shrink, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
 import { combine, drawPage, openPdf, pageText, rearrange, shrinkPdf, stamp, textToPdf, toJpeg, trim } from './pdf.js';
 import { passwordFor } from './viewer.js';
+import { spread } from './desk.js';
+import { knownWords, learnWord } from './words.js';
 
 const onPdf = (title, act) => () => choosePdf(title, act), screen = (name, title) => onPdf(title, f => go({ tool: { name, id: f.id } }));
 // key, name, icon, what it does, tone, where it's listed, what it starts
@@ -34,7 +36,7 @@ export function toolsScreen() {
   const bento = h('div', { className: 'bento' }), chips = h('nav', { className: 'chips', ariaLabel: 'Kinds of tools' });
   const draw = () => {
     if (!root.isConnected) return removeEventListener('resize', draw);
-    const list = TOOLS.filter(t => shelf === 'All' || t[5].includes(shelf)), wide = bento.clientWidth, n = innerWidth < 600 ? 2 : Math.max(2, Math.floor((wide + 12) / 232)), phase = Math.max(1, Math.floor(6 / n));
+    const list = TOOLS.filter(t => shelf === 'All' || t[5].includes(shelf)), n = spread(root, Math.ceil(list.length / 2), 5), phase = Math.max(1, Math.floor(6 / n));
     const cols = Array.from({ length: n }, () => h('div', { className: 'col' }));
     list.forEach(([, name, pic, about, tone, , act], i) => {
       const tall = RHYTHM[(Math.floor(i / n) + (i % n) * phase) % 6];
@@ -260,7 +262,7 @@ export function signScreen(id) {
     marks.push(m); save.disabled = false; fit(); page.append(box); box.focus({ preventScroll: true });
   }
   function done() { busy('Fill & sign', async () => { const ready = []; for (const m of marks) ready.push({ ...m, png: await new Promise(r => m.ink.toBlob(r, 'image/png')) }); keep(await stamp(await blobOf(f.media), ready), bare(f) + ' (signed).pdf'); }); }
-  const write = () => { const t = h('textarea', { rows: 3, placeholder: 'What to write', ariaLabel: 'What to write' }); dialog({ title: 'Add text', name: 'type', tint: candy.Sky, body: h('div', { className: 'field' }, t), yes: 'Add', go: () => { if (!t.value.trim()) { t.focus(); return false; } const ink = wordsAsInk(t.value.trim()); place(ink, Math.min(0.9, ink.width / 64 * 12 / 595)); } }); };
+  const write = () => { const t = h('textarea', { rows: 3, placeholder: 'What to write', ariaLabel: 'What to write' }); dialog({ title: 'Add text', name: 'type', tint: candy.Sky, body: h('div', {}, h('div', { className: 'field' }, t), prefs.suggest && h('div', { className: 'pair words' }, knownWords().slice(0, 6).map(w => h('button', { type: 'button', className: 'chip glass', onclick: () => { t.value = w; t.focus(); } }, w)))), yes: 'Add', go: () => { if (!t.value.trim()) { t.focus(); return false; } learnWord(t.value.trim()); const ink = wordsAsInk(t.value.trim()); place(ink, Math.min(0.9, ink.width / 64 * 12 / 595)); } }); };
   const tick = () => { const c = h('canvas', { width: 100, height: 100 }), g = c.getContext('2d'); Object.assign(g, { lineWidth: 12, lineCap: 'round', lineJoin: 'round', strokeStyle: '#14224d' }); g.beginPath(); g.moveTo(16, 54); g.lineTo(40, 78); g.lineTo(84, 22); g.stroke(); place(c, 0.035); };
   root.append(list, h('div', { className: 'bar glass signbar' }, pill('Signature', () => drawSignature(c => place(c, 0.32)), { name: 'signature' }), pill('Text', write, { name: 'type' }), pill('Tick', tick, { name: 'check' }), pill('Date', () => place(wordsAsInk(today()), 0.16), { name: 'clock' })));
   readPdf(f).then(async d => {

@@ -1,5 +1,5 @@
 // Today, Thought of the day, and Settings (ui/home/DeskPages.kt, ui/desk/SettingsScreen.kt).
-import { add, keepMedia, locked, note, patch, S, signIn, signOut, STATUS, sync, unsaved } from './store.js';
+import { add, locked, note, patch, S, tried } from './store.js';
 import { askText, back as backButton, candy, circle, clock, count, dialog, faceOf, h, icon, longDate, menu, photo, pickFiles, prefs, presets, setPref, shortDate, shrink, titleOf, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
 import { addPhotos, dots, newNote, noteMenu, pictures, record, voiceCard } from './desk.js';
@@ -30,14 +30,17 @@ export function todayScreen() {
     h('button', { className: 'today date', onclick: toDesk(todo.length ? 'Todo' : 'All') }, set(now.toLocaleDateString([], { weekday: 'long' }), 55, 37.6 * (now.toLocaleDateString([], { weekday: 'long' }).length > 8 ? 0.84 : 1), { x: 22, css: 'font-weight:700;letter-spacing:-.035em;' }), set(now.toLocaleDateString([], { day: 'numeric', month: 'short' }), 96, 32, { x: 22, css: 'font-weight:300;color:#737D87;' }),
       set(todo.length ? count(todo.length, 'to-do left', 'to-dos left') : 'Nothing left to do', 133, 13.4, { x: 22, css: 'font-weight:500;color:#3B6593;' }), todo[0] && set(todo[0].text, 153, 11.1, { x: 22, right: 16, className: 'one', css: 'color:#1E1515;' }), set('Daily Overview', 177, 11.1, { x: 22, css: 'color:#84909C;' }))));
 }
-const nameMe = () => askText({ title: 'Your name', name: 'user-round', tint: candy.Tangerine, value: prefs.name, hint: 'Shown above Today’s greeting', empty: true, go: v => { setPref({ name: v }); dispatchEvent(new Event('look')); } });
+export const nameMe = () => askText({ title: 'Your name', name: 'user-round', tint: candy.Tangerine, value: prefs.name, hint: 'Shown above Today’s greeting', empty: true, go: v => { setPref({ name: v }); dispatchEvent(new Event('look')); } });
 
 // ---- thought of the day ----------------------------------------------------------------------------
 let shelf = 'Text', front = 0;
 export function thoughtsScreen() {
   const root = h('div', { className: 'page mock thoughts' });
+  const [quote, more1] = thoughtFor(), today = { id: '', own: true, kind: 'Text', title: 'Thought of the day', body: `${quote}\n${more1}`, updated: Date.now() };
+  setTimeout(() => tried('thought'));
   const draw = () => {
     const all = S.lib.notes.filter(n => !locked(n)), notes = (shelf === 'Text' ? all.filter(n => n.kind === 'Text' && (n.title?.trim() || n.body?.trim() || n.images?.length)) : shelf === 'Images' ? all.filter(n => n.images?.length) : all.filter(n => n.kind === 'Voice')).sort((a, b) => (Number(!!b.thought) - Number(!!a.thought)) || b.updated - a.updated);
+    if (shelf === 'Text') notes.unshift(today);
     if (front >= notes.length) front = 0;
     const more = circle('ellipsis', 'More options', () => menu(more, [['New note', 'square-pen', () => newNote('Text')], ['Record a voice note', 'mic', record], ['Today', 'sun', () => go({ page: 'today' })], ['Settings', 'settings', () => go({ settings: true })]]));
     const make = { Text: () => newNote('Text'), Images: async () => { const f = await pickFiles('image/*', true); if (f.length) { const n = add('Text'); await addPhotos(n.id, f); go({ note: n.id }); } }, Audios: record }[shelf];
@@ -62,53 +65,16 @@ function deck(notes, again) {
     c.addEventListener('click', e => { if (c.dataset.drag) { e.stopPropagation(); e.preventDefault(); } }, true);
     c.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') next(e.key === 'ArrowLeft' ? -1 : 1); });
   }
-  c.addEventListener('contextmenu', e => { e.preventDefault(); noteMenu(shown[0].id, { x: e.clientX, y: e.clientY }); });
+  c.addEventListener('contextmenu', e => { e.preventDefault(); if (!shown[0].own) noteMenu(shown[0].id, { x: e.clientX, y: e.clientY }); });
   return h('div', { className: 'deck' }, cards.reverse());
 }
+const quoteOf = n => n.body.split('\n')[0];
 function thoughtCard(n, active) {
   const lines = (n.body || '').split('\n').map(l => l.trim().replace(/^# /, '').replace(/\*\*/g, '')).filter(Boolean), text = n.title?.trim() ? lines : lines.slice(1);
   let lead = text[0] || '', rest = text.slice(1).join(' ');
   if (text.length === 1) { const m = lead.match(/^(.*?[.!?])\s+(.+)$/); if (m) [, lead, rest] = m; }
-  const open = () => go({ note: n.id });
+  // the app's own thought becomes a note of yours when you take the pencil to it
+  const open = () => (n.own ? go({ note: add('Text', { title: quoteOf(n), body: n.body.split('\n').slice(1).join('\n') }).id }) : go({ note: n.id }));
   return h('article', { className: 'thoughtcard', tabIndex: active ? 0 : -1, onclick: open, onkeydown: e => { if (e.key === 'Enter') open(); } }, h('h3', {}, titleOf(n)), h('time', {}, longDate(n.updated)), lead && h('p', { className: 'lead' }, lead), rest && h('p', { className: 'rest' }, rest),
     n.images?.length > 0 && h('div', { className: 'two' }, n.images.slice(0, 2).map(i => photo(i))), h('span', { className: 'pen' }, icon('pencil', 20)));
-}
-
-// A theme is a wallpaper and the card colours that go with it.
-const SKINS = [['Opal', 'Opal'], ['Lagoon', 'Lagoon'], ['Ember', 'Ember'], ['Bloom', 'Bloom'], ['Meadow', 'Meadow'], ['Aurora', 'Sky'], ['Liquid', 'Liquid'], ['Custom', 'Your picture']];
-// ---- settings --------------------------------------------------------------------------------------
-export function settingsScreen() {
-  const root = h('div', { className: 'page settings' });
-  const row = (name, colour, label, act, { value, sub, on } = {}) => h('button', { className: 'row', onclick: act, role: on === undefined ? null : 'switch', ariaChecked: on === undefined ? null : String(on) }, h('i', { style: `--c:${colour}` }, icon(name, 19)), h('span', {}, label, sub && h('small', {}, sub)), value && h('em', {}, value), on === undefined ? icon('chevron-right', 18) : h('b', { className: 'switch' + (on ? ' on' : '') }));
-  const flip = (name, colour, label, key, sub) => row(name, colour, label, () => change({ [key]: !prefs[key] }), { on: prefs[key], sub });
-  const choose = (label, options, key) => h('div', { className: 'choice' }, h('h3', {}, label), h('div', { className: 'segments', role: 'radiogroup', ariaLabel: label }, options.map(([v, t]) => h('button', { role: 'radio', ariaChecked: String(prefs[key] === v), className: prefs[key] === v ? 'on' : '', onclick: () => change({ [key]: v }) }, t))));
-  const skins = () => h('div', { className: 'choice' }, h('h3', {}, 'Theme'), h('div', { className: 'skins', role: 'radiogroup', ariaLabel: 'Theme' }, SKINS.map(([v, t]) => h('button', { role: 'radio', ariaChecked: String(prefs.wallpaper === v), data: { skin: v }, onclick: () => (v === 'Custom' ? ownPicture() : change({ wallpaper: v })) }, h('i', {}, v === 'Custom' && icon('image-plus', 24)), t))));
-  const change = fields => { setPref(fields); draw(); };
-  const ownPicture = async () => {
-    const [f] = await pickFiles('image/*');
-    if (!f) { if (prefs.picture) change({ wallpaper: 'Custom' }); return; }
-    try {
-      const b = new Uint8Array(await (await shrink(f, 1920, 0.8)).blob.arrayBuffer()); let s = '';
-      for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-      change({ picture: btoa(s), pictureName: S.demo ? '' : keepMedia(new Blob([b], { type: 'image/jpeg' }), 'jpg'), wallpaper: 'Custom' });
-    } catch { toast('Couldn’t use that picture'); }
-  };
-  const leave = () => dialog({ title: S.demo ? 'Close the sample notes?' : 'Sign out of Google?', name: 'cloud', danger: true, yes: S.demo ? 'Close' : 'Sign out',
-    body: S.demo ? 'Anything you changed in them is lost.' : unsaved() ? 'Your latest changes haven’t reached Google Drive. Signing out now loses them.' : 'Your notes stay in your Google Drive. Sign in again to open them.', go: signOut });
-  const draw = () => {
-    const at = root.scrollTop;
-    root.replaceChildren(h('div', { className: 'sheetof' }, h('header', { className: 'top' }, backButton(back)), h('h1', { className: 'title' }, 'Settings'),
-      h('h2', {}, 'Look & feel'), h('section', { className: 'panel' }, choose('Light or dark', [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'theme'), skins(), choose('Glass', presets.map(p => [p, p]), 'glass'),
-        flip('type', candy.Grape, 'System font', 'systemFont', 'Use this device’s font instead of Outfit'), flip('contrast', candy.Sky, 'Reduce transparency', 'solid', 'Glass and floating bars go solid, nothing shows through')),
-      h('h2', {}, 'Personalization'), h('section', { className: 'panel' }, row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name })),
-      h('h2', {}, 'Google Drive'), h('section', { className: 'panel' }, S.demo ? row('cloud', candy.Sky, 'Sample notes', () => toast('These notes live only in this tab.'), { value: 'Not saved' }) : row('cloud', candy.Sky, 'Signed in as', () => {}, { value: S.account }),
-        S.status === 'signin' ? row('cloud', candy.Tomato, 'Sign in again to keep saving', signIn) : !S.demo && row('cloud-upload', candy.Mint, 'Sync now', () => sync(), { value: S.status === 'saved' ? 'Saved' : STATUS[S.status] }),
-        h('p', {}, 'Notes, lists, voice memos, mind maps, files, folders and their pictures are kept in a hidden folder of your Google Drive that only Dingo can read.'), row('x', candy.Tomato, S.demo ? 'Close sample notes' : 'Sign out', leave)),
-      h('h2', {}, 'About'), h('section', { className: 'panel' }, link('code-xml', candy.Grape, 'Dingo’s source code', 'https://github.com/JoeVardyGC/Dingo-Keep-'), link('code-xml', candy.Tangerine, 'Artefact, the app it’s based on', 'https://github.com/ArtefactApp/Artefact'), link('scroll-text', candy.Mint, 'Credits and licences', 'licences.html'), link('lock', candy.Sky, 'Privacy policy', '../privacy.html')),
-      h('p', { className: 'credits' }, 'Built with friends: Artefact by Chethan616, PdfCraft for Android by the ArtCraft Team, storytold’s PdfCraft, WordCraft, DeckCraft, GridCraft and LightCraft, Kyant0’s liquid glass, Jakub Antalik’s bots, Lucide icons, Mozilla’s PDF.js, pdf-lib, jsQR and qrcode-generator. Dingo is not made or endorsed by the Artefact team.'), h('p', { className: 'credits' }, 'Developed by Musah Abubakar Sadik - Joe Vardy under Techloom Ghana. © 2026 Musah Abubakar Sadik - Joe Vardy, Techloom Ghana. Open source under the MIT licence.')));
-    root.scrollTop = at;
-  };
-  const link = (name, colour, label, href) => h('a', { className: 'row', href, target: '_blank', rel: 'noopener' }, h('i', { style: `--c:${colour}` }, icon(name, 19)), h('span', {}, label), icon('external-link', 18));
-  root.refresh = draw; draw();
-  return root;
 }

@@ -1,9 +1,9 @@
 // One file, open: a PDF's pages, a picture, or plain words.
 import { add, blobOf, changeFile, fileOf, keepMedia, openedFile } from './store.js';
 import { bare, download, fileMenu, kindOf, share } from './files.js';
-import { askText, candy, circle, h, icon, pill, toast } from './ui.js';
+import { askText, candy, circle, h, icon, pill, prefs, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
-import { drawPage, openPdf, pageText } from './pdf.js';
+import { drawPage, findOn, openPdf, pageText } from './pdf.js';
 
 /** What a locked PDF's owner typed, kept for this visit only. */
 const words = new Map();
@@ -16,15 +16,49 @@ export const passwordFor = f => wrong => new Promise(done => {
 });
 export function viewer(id) {
   const f = fileOf(id), kind = kindOf(f), body = h('div', { className: 'pages' }), name = h('b', {}, bare(f)), spot = h('small', {}), foot = h('div', { className: 'readbar glass', hidden: true });
-  let zoom = 1, doc = null, gone = false, seen = 1, talking = 0;
+  let zoom = 1, doc = null, gone = false, seen = 1, talking = 0, night = prefs.night, awake = null;
   const star = circle('star', 'Star', () => { changeFile(id, { starred: !fileOf(id).starred }); mark(); });
   star.classList.add('wideonly');
   const mark = () => { const on = !!fileOf(id)?.starred; star.classList.toggle('lit', on); star.ariaPressed = String(on); };
   const tool = n => () => go({ tool: { name: n, id } });
-  const more = circle('ellipsis', 'More options', () => fileMenu(id, more, kind === 'pdf' ? [['Read aloud', 'headphones', read], ['Fill & sign', 'signature', tool('sign')], ['Organise pages', 'layout-grid', tool('organise')], ['Crop', 'crop', tool('crop')], ['All tools', 'wrench', () => go({ page: 'tools', file: null })]]
+  const more = circle('ellipsis', 'More options', () => fileMenu(id, more, kind === 'pdf' ? [['Find', 'search', find], [night ? 'Day mode' : 'Night mode', night ? 'sun' : 'moon', () => { night = !night; root.classList.toggle('night', night); }], ['Read aloud', 'headphones', read], ['Fill & sign', 'signature', tool('sign')], ['Organise pages', 'layout-grid', tool('organise')], ['Crop', 'crop', tool('crop')], ['All tools', 'wrench', () => go({ page: 'tools', file: null })]]
     : kind === 'image' ? [['Edit photo', 'sliders-horizontal', editPicture]] : []));
   const root = h('div', { className: 'page viewer' }, h('header', { className: 'top' }, circle('chevron-left', 'Back', back, 40, 22), h('span', { className: 'what' }, name, spot), kind === 'pdf' && circle('zoom-out', 'Smaller', () => setZoom(zoom / 1.25)), kind === 'pdf' && circle('zoom-in', 'Bigger', () => setZoom(zoom * 1.25)), star,
     navigator.canShare ? circle('share-2', 'Share', () => share(fileOf(id))) : circle('file-down', 'Download', () => download(fileOf(id))), more), body, foot);
+  root.classList.toggle('night', night && kind === 'pdf');
+  const stayOn = async () => { if (prefs.awake && !gone && document.visibilityState === 'visible') awake = await navigator.wakeLock?.request('screen').catch(() => null); };
+  document.addEventListener('visibilitychange', stayOn); stayOn();
+  const turn = by => body.querySelector(`[data-n="${Math.min(doc?.numPages || 1, Math.max(1, seen + by))}"]`)?.scrollIntoView({ behavior: 'smooth' });
+  const keys = e => {
+    if (kind !== 'pdf' || root.inert || document.querySelector('dialog[open]')) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 'f') { e.preventDefault(); find(); } else if (mod && (k === '+' || k === '=')) { e.preventDefault(); setZoom(zoom * 1.25); } else if (mod && k === '-') { e.preventDefault(); setZoom(zoom / 1.25); }
+    else if (!mod && !e.target.matches?.('input,textarea') && ['n', 'pagedown', 'p', 'pageup'].includes(k)) { e.preventDefault(); turn(k === 'n' || k === 'pagedown' ? 1 : -1); }
+  };
+  addEventListener('keydown', keys);
+
+  // ---- find
+  let bar = null, hits = [], at = -1, search = 0;
+  function find() {
+    if (!doc) return;
+    if (bar) return bar.querySelector('input').focus();
+    const said = h('small', {}), box = h('input', { type: 'search', placeholder: 'Find in this PDF', ariaLabel: 'Find in this PDF', oninput: () => { clearTimeout(search); search = setTimeout(look, 250); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.stopPropagation(); shut(); } } });
+    const shut = () => { bar.remove(); bar = null; hits = []; drawHits(); };
+    const step = by => { if (!hits.length) return; at = (at + by + hits.length) % hits.length; show(); };
+    const show = () => { said.textContent = !box.value.trim() ? '' : !hits.length ? 'Not found' : prefs.findCount ? `${at + 1} of ${hits.length}` : ''; drawHits(); const m = hits[at], p = m && body.querySelector(`[data-n="${m.n}"]`); if (p) root.scrollTo({ top: p.offsetTop + m.y * p.offsetHeight - root.clientHeight / 3, behavior: 'smooth' }); };
+    let turnNo = 0;
+    const look = async () => {
+      const mine = ++turnNo, q = box.value.trim().toLowerCase(), got = [];
+      if (q) for (let n = 1; n <= doc.numPages; n++) { got.push(...await findOn(doc, n, q)); if (mine !== turnNo || gone || !bar) return; }
+      hits = got; at = Math.max(0, hits.findIndex(x => x.n >= seen)); show();
+    };
+    bar = h('div', { className: 'findbar glass' }, icon('search', 18), box, said, h('button', { ariaLabel: 'Previous', onclick: () => step(-1) }, icon('chevron-up', 20)), h('button', { ariaLabel: 'Next', onclick: () => step(1) }, icon('chevron-down', 20)), h('button', { ariaLabel: 'Close', onclick: shut }, icon('x', 18)));
+    root.append(bar); box.focus();
+  }
+  function drawHits() {
+    body.querySelectorAll('.hit').forEach(x => x.remove());
+    hits.forEach((m, i) => body.querySelector(`[data-n="${m.n}"]`)?.append(h('i', { className: 'hit' + (i === at ? ' now' : ''), style: `left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;height:${m.h * 100}%` })));
+  }
   async function editPicture() {
     const pic = keepMedia(await blobOf(f.media), f.name.split('.').pop().toLowerCase()), n = add('Text', { title: bare(f), images: [pic] });
     go({ file: null, note: n.id, photo: pic });
@@ -62,7 +96,7 @@ export function viewer(id) {
       for (const part of text.match(/[^.!?]+[.!?]*\s*/g) || []) {
         if (talking !== mine) break;
         said = true;
-        await new Promise(r => { const u = new SpeechSynthesisUtterance(part); u.onend = u.onerror = r; speech.speak(u); });
+        await new Promise(r => { const u = new SpeechSynthesisUtterance(part); u.rate = prefs.voiceRate; if (prefs.voiceLang) { u.lang = prefs.voiceLang; u.voice = speech.getVoices().find(v => v.lang === prefs.voiceLang) || null; } u.onend = u.onerror = r; speech.speak(u); });
       }
     }
     if (talking !== mine) return;
@@ -85,7 +119,7 @@ export function viewer(id) {
     if (nav.read) { swap({ read: false }); read(); }
   }
   fill().catch(e => { if (!gone) body.replaceChildren(h('div', { className: 'empty' }, h('h2', {}, 'This file won’t open'), h('p', {}, e.message === 'missing' ? 'It isn’t in your Drive yet. Open Dingo on the device you added it from.' : 'It may be damaged or locked. You can still download it.'), pill('Download', () => download(f), { tint: candy.Sky }))); });
-  root.quit = () => { gone = true; stop(); near.disconnect(); inView.disconnect(); doc?.loadingTask.destroy(); };
+  root.quit = () => { gone = true; stop(); removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', stayOn); awake?.release(); near.disconnect(); inView.disconnect(); doc?.loadingTask.destroy(); };
   root.refresh = () => { const now = fileOf(id); if (now) { name.textContent = bare(now); mark(); } };
   mark(); setTimeout(() => { if (fileOf(id)) openedFile(id); });
   return root;
