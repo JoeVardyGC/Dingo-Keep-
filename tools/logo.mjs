@@ -23,5 +23,3 @@ const icon = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 5
 writeFileSync(out('icon.svg'), icon(0));
 // for the PNGs: node tools/logo.mjs <folder>, then draw plain.svg at 192 and 512, mask.svg at 512 and apple.svg at 180
 if (process.argv[2]) for (const [name, size] of [['plain', 0], ['mask', .7], ['apple', .84]]) writeFileSync(`${process.argv[2]}/${name}.svg`, icon(size));
-// the whole name on the same shapes, wider so the word has room at both sides: the first thing a new person sees
-writeFileSync(out('assets/img/hello.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 12 768 472"><g transform="scale(1.5 1)">${blobs}</g><g transform="translate(384 268) scale(1.06) translate(-256 -88)">${strokes(21, '#fff')}</g></svg>\n`);

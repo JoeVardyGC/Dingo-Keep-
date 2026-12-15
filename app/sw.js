@@ -1,8 +1,8 @@
 // Keeps the app's own files so it opens quickly, without internet too. Notes are never stored here.
-const CACHE = 'dingo-18';
+const CACHE = 'dingo-19';
 const js = 'app bin config desk device dictate drive editor files inside install keep lock mapeditor mascot mind nav ocr pages pdf photoeditor recorder scan settings shared starter store sync thoughts tools ui viewer welcome words zip';
 /** Without these it can't open. */
-const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'assets/icons.svg', 'assets/img/mark.svg', 'assets/img/google.svg', 'assets/img/hello.svg', 'assets/fonts/outfit.ttf', ...js.split(' ').map(n => `js/${n}.js`)];
+const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'assets/icons.svg', 'assets/img/mark.svg', 'assets/img/google.svg', 'assets/fonts/outfit.ttf', ...js.split(' ').map(n => `js/${n}.js`)];
 /** Nice to have from the start. */
 const MORE = [...'bricolage dm_serif dm_serif_italic doto fraunces jakarta jakarta_italic'.split(' ').map(n => `assets/fonts/${n}.ttf`), ...'sky_thoughts.png sky_today.png wallpaper_liquid_dark.jpg wallpaper_liquid_light.jpg app-192.png'.split(' ').map(n => 'assets/img/' + n),
   'assets/welcome.pdf', 'licences.html', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.esm.min.js', 'vendor/jsQR.js', 'vendor/qrcode.mjs'];
