@@ -12,6 +12,7 @@ import { settingsScreen } from './settings.js';
 import { lockNow } from './lock.js';
 import { picked, welcome, welcomed } from './welcome.js';
 import { takeShared } from './shared.js';
+import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { binScreen } from './bin.js';
@@ -30,7 +31,7 @@ const make = {
   file: () => viewer(nav.file), tool: () => TOOL[nav.tool.name](nav.tool.id),
 };
 const keyOf = () => ({
-  base: nav.page === 'desk' ? `desk ${nav.folder || nav.shelf}` : nav.page, settings: nav.settings ? 'on' : '', note: nav.note && note(nav.note) ? nav.note : '',
+  base: nav.page === 'desk' ? `desk ${nav.folder || nav.shelf}` : nav.page, settings: nav.settings ? String(nav.settings) : '', note: nav.note && note(nav.note) ? nav.note : '',
   map: nav.map && note(nav.note) ? nav.note : '', photo: nav.photo && note(nav.note)?.images?.includes(nav.photo) ? nav.photo : '',
   file: nav.file && fileOf(nav.file) ? nav.file : '', tool: nav.tool && TOOL[nav.tool.name] && (!nav.tool.id || fileOf(nav.tool.id)) ? `${nav.tool.name} ${nav.tool.id || ''}` : '',
 });
@@ -85,7 +86,7 @@ async function settle() {
 }
 watch(what => {
   if (what === 'remote') settle();
-  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); return; }
+  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); openAsked(); ringSoon(); return; }
   if (what === 'new') { for (const step of chosen) tried(step); return; }
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();

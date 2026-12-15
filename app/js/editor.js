@@ -4,6 +4,7 @@ import { $, back as backButton, circle, faceOf, h, icon, lens, longDate, menu, p
 import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
 import { mapEditor } from './mapeditor.js';
+import { extras } from './keep.js';
 import { url, whyNot } from './store.js';
 
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
@@ -24,7 +25,7 @@ export function noteScreen(id) {
   const body = list ? listBody(id) : textBody(id);
   const more = circle('ellipsis', 'More options', () => menu(more, [
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
-    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
+    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id), ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
   const pics = h('div', { className: 'pics' }), drawPics = () => {
     pics.replaceChildren(...(note(id)?.images || []).map(name => h('figure', {}, h('button', { className: 'open', ariaLabel: 'Edit picture', onclick: () => go({ photo: name }) }, photo(name, 'Picture in this note')),
       h('button', { className: 'off', ariaLabel: 'Remove picture', onclick: () => { patch(id, { images: note(id).images.filter(x => x !== name) }); drawPics(); } }, icon('x', 15)))));

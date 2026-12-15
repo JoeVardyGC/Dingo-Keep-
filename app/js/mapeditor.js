@@ -5,6 +5,7 @@ import { back, swap } from './nav.js';
 import { badgeAt, branchColours, DIRECTIONS, drawMap, fromArgb, fromOutline, highlights, hit, indent, layoutMap, LAYOUTS, mapImage, newIdea, opml, outdent, outline, readMap, removeIdea, rows, textInks, toArgb } from './mind.js';
 import { dropNote, pickFolder } from './desk.js';
 import { combine } from './pdf.js';
+import { extras } from './keep.js';
 
 const SIZES = [0.8, 1, 1.25, 1.5, 1.9], MOST = 400;
 /** [source]: a text note's outline shown as a map; nothing is kept unless it is made one. */
@@ -182,7 +183,7 @@ export function mapEditor(id, source) {
       ['Layout', 'list-tree', () => pick(LAYOUTS, doc.layout === 'balanced' ? 'both' : doc.layout, k => { keep(); doc.layout = k; changed(); fit(); })],
       ['Direction', 'align-right', () => pick(DIRECTIONS, doc.dir, k => { keep(); if (k === 'auto') delete doc.dir; else doc.dir = k; changed(); fit(); })],
       ['Save as image', 'image-plus', () => send('png')], ['Save as PDF', 'file-text', () => send('pdf')], ['Export as OPML', 'file-output', () => send('opml')],
-      ...(still ? [] : [[note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => patch(id, { pinned: !note(id).pinned })], ['Move to folder', 'folder-open', () => pickFolder(id, at2)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]),
+      ...(still ? [] : [[note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => patch(id, { pinned: !note(id).pinned })], ['Move to folder', 'folder-open', () => pickFolder(id, at2)], ...extras(id), ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]),
     ]);
   }
   function send(kind) {

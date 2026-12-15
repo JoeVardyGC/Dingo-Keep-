@@ -133,3 +133,8 @@ test('everything the app needs to open is kept for when there is no internet', a
   const listed = sw.match(/const js = '([^']+)'/)[1].split(' ').sort(), there = (await readdir(new URL('../app/js', import.meta.url))).map(f => f.replace('.js', '')).sort();
   assert.deepEqual(listed, there);
 });
+
+test('labels, the archive and reminders travel with a note', () => {
+  const a = lib({ notes: [note('n', 9, { labels: ['School'], filed: 8, remind: 99 })] }), m = merge(decode(encode(a)), lib({ notes: [note('n', 5)] }));
+  assert.deepEqual([m.notes[0].labels, m.notes[0].filed, m.notes[0].remind], [['School'], 8, 99]);
+});

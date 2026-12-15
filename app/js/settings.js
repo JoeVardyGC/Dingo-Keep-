@@ -1,8 +1,9 @@
 // Settings (ui/desk/SettingsScreen.kt): everything the phone app offers that a web page can do.
 import { eraseAll, keepMedia, S, signIn, signOut, STATUS, sync, unsaved } from './store.js';
-import { back as backButton, candy, count, dialog, h, icon, menu, pickFiles, prefs, presets, saveBlob, setPref, sheet, shrink, toast } from './ui.js';
-import { back, go } from './nav.js';
+import { askText, back as backButton, candy, count, dialog, h, icon, menu, pickFiles, prefs, presets, saveBlob, setPref, sheet, shrink, toast } from './ui.js';
+import { back, go, nav } from './nav.js';
 import { canInstall, install } from './install.js';
+import { allLabels, changeLabel, wears } from './keep.js';
 import { CREATE, SHELVES, SHORTCUTS, shelvesInOrder } from './desk.js';
 import { nameMe } from './pages.js';
 import { lockOn, setLock } from './lock.js';
@@ -12,7 +13,7 @@ import { forgetWords, knownWords } from './words.js';
 
 const REPO = 'https://github.com/JoeVardyGC/Dingo-Keep-', VERSION = '1.0';
 const SKINS = [['Aurora', 'Aurora'], ['Liquid', 'Liquid'], ['Opal', 'Opal'], ['Lagoon', 'Lagoon'], ['Ember', 'Ember'], ['Bloom', 'Bloom'], ['Meadow', 'Meadow'], ['Custom', 'Your picture']];
-const NEWS = ['Search finds words inside your PDFs, and opens them at the right page', 'Share photos, files, links and words to Dingo from other apps (Android)', 'Pick your colours, light or dark, before you sign in', 'The recycle bin shows on your desk while there’s something in it', 'Back online, your changes go to your Drive by themselves or at your first touch', 'Installed, it opens straight to your notes, without internet too', 'A recycle bin: what you delete can be put back for 30 days', 'Files, with your recent and starred documents', 'PDF tools: combine, split, organise, crop, compress, fill and sign, read aloud', 'Paper scanner and QR codes', 'Find in a PDF, and night mode for reading', 'App lock, and a copy of your library as a ZIP', 'A new thought of the day, every day, on your home screen'];
+const NEWS = ['Labels, an archive and reminders: in every note’s menu', 'Settings in short pages', 'Search finds words inside your PDFs, and opens them at the right page', 'Share photos, files, links and words to Dingo from other apps (Android)', 'Pick your colours, light or dark, before you sign in', 'The recycle bin shows on your desk while there’s something in it', 'Back online, your changes go to your Drive by themselves or at your first touch', 'Installed, it opens straight to your notes, without internet too', 'A recycle bin: what you delete can be put back for 30 days', 'Files, with your recent and starred documents', 'PDF tools: combine, split, organise, crop, compress, fill and sign, read aloud', 'Paper scanner and QR codes', 'Find in a PDF, and night mode for reading', 'App lock, and a copy of your library as a ZIP', 'A new thought of the day, every day, on your home screen'];
 
 export function settingsScreen() {
   const root = h('div', { className: 'page settings' });
@@ -75,26 +76,41 @@ export function settingsScreen() {
     } });
   };
 
-  const draw = () => {
-    const at = root.scrollTop, section = (title, ...kids) => [h('h2', {}, title), h('section', { className: 'panel' }, ...kids)], self = fn => e => fn(e.currentTarget);
-    root.replaceChildren(h('div', { className: 'sheetof' }, h('header', { className: 'top' }, backButton(back)), h('h1', { className: 'title' }, 'Settings'),
-      ...section('Look & feel', choose('App appearance', [[false, 'Liquid Glass'], [true, 'Clean']], 'clean'), choose('Theme', [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'theme'), !prefs.clean && skins(), !prefs.clean && choose('Glass', presets.map(p => [p, p]), 'glass'),
+  const labels = () => {
+    const box = h('div', {}), paint = () => { const all = allLabels(); box.replaceChildren(...(all.length ? all.map(l => h('div', { className: 'arrange' }, h('button', { className: 'row', onclick: () => askText({ title: 'Rename label', name: 'tag', tint: candy.Sky, value: l, hint: 'Label', max: 30, go: v => { changeLabel(l, v); paint(); } }) }, h('i', { style: `--c:${candy.Sky}` }, icon('tag', 19)), h('span', {}, l, h('small', {}, count(S.lib.notes.filter(n => wears(n, l)).length, 'note', 'notes')))),
+      h('button', { className: 'more', ariaLabel: `Delete the label ${l}`, onclick: () => dialog({ title: `Delete the label “${l}”?`, name: 'tag', danger: true, body: 'It comes off your notes. The notes stay.', yes: 'Delete', go: () => { changeLabel(l); paint(); } }) }, icon('trash-2', 19)))) : [h('p', { className: 'aside' }, 'No labels yet. Open a note’s menu and choose Labels.')])); };
+    paint(); sheet('Labels', 'Tap one to rename it', box);
+  };
+
+  // ---- the pages: a short list first, and everything on the page it names ----
+  const self = fn => e => fn(e.currentTarget);
+  const PAGES = {
+    look: ['Look and feel', 'palette', candy.Grape, 'Colours, light or dark, glass, easier reading', () => [['', choose('App appearance', [[false, 'Liquid Glass'], [true, 'Clean']], 'clean'), choose('Theme', [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'theme'), !prefs.clean && skins(), !prefs.clean && choose('Glass', presets.map(p => [p, p]), 'glass'),
         flip('type', candy.Grape, 'System font', 'systemFont', 'Use this device’s font instead of Outfit'), flip('a-arrow-up', candy.Tangerine, 'Toolbar labels', 'labels', 'Name each tool under its icon in the bars'),
-        flip('contrast', candy.Sky, 'Reduce transparency', 'solid', 'Glass and floating bars go solid, nothing shows through'), navigator.vibrate && flip('smartphone', candy.Mint, 'Haptic feedback', 'haptics', 'A light tap under your finger, on phones that can')),
-      ...section('Home', row('layout-grid', candy.Sky, 'Home categories', () => arrange('Home categories', 'Choose which ones your home screen shows, and their order. Turn them all off for a simpler home.', () => shelvesInOrder().map(k => [k, SHELVES[k][0]]), 'shelvesOff', 'shelves'), { value: `${Object.keys(SHELVES).length - prefs.shelvesOff.length} on` }),
+        flip('contrast', candy.Sky, 'Reduce transparency', 'solid', 'Glass and floating bars go solid, nothing shows through'), navigator.vibrate && flip('smartphone', candy.Mint, 'Haptic feedback', 'haptics', 'A light tap under your finger, on phones that can')]]],
+    home: ['Home screen', 'layout-grid', candy.Sky, 'Categories, labels, the + menu, thought of the day', () => [['', row('layout-grid', candy.Sky, 'Home categories', () => arrange('Home categories', 'Choose which ones your home screen shows, and their order. Turn them all off for a simpler home.', () => shelvesInOrder().map(k => [k, SHELVES[k][0]]), 'shelvesOff', 'shelves'), { value: `${Object.keys(SHELVES).length - prefs.shelvesOff.length} on` }),
         row('plus', candy.Grape, 'Customise the + menu', () => arrange('The + menu', 'Choose what it offers', () => CREATE().map(([label, name]) => [label, label, name]), 'createOff')), row('mic', candy.Tomato, 'Home shortcut', self(at2 => pick(at2, Object.entries(SHORTCUTS).map(([k, [label]]) => [k, label]), 'shortcut')), { value: SHORTCUTS[prefs.shortcut]?.[0], sub: 'The button beside +' }),
-        flip('sparkles', candy.Tangerine, 'Thought of the day', 'thought', 'A new one every day on your home screen')),
-      ...section('Personalization', row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name, sub: 'Shown above Today’s greeting' }),
-        row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' })),
-      ...section('Reading', row('headphones', candy.Sky, 'Read aloud language', voiceLang, { value: prefs.voiceLang ? langName(prefs.voiceLang) : 'Automatic' }), choose('Reading speed', [[0.75, 'Slow'], [1, 'Normal'], [1.25, 'Fast'], [1.6, 'Faster']], 'voiceRate'),
-        flip('moon', candy.Grape, 'Always open PDFs in night mode', 'night', 'Dark pages, light words'), flip('sun', candy.Tangerine, 'Keep the screen on', 'awake', 'While a file is open'), flip('search', candy.Mint, 'Show the number of search results', 'findCount', 'Such as 3 of 12, when you find in a PDF'), row('layout-grid', candy.Sky, 'Keyboard shortcuts', shortcuts)),
-      ...section('Forms', flip('pen-line', candy.Mint, 'Offer words you used before', 'suggest', 'When adding text in Fill & Sign. Kept on this device only'), knownWords().length > 0 && row('brush-cleaning', candy.Tomato, 'Clear suggestions', () => { forgetWords(); draw(); toast('Suggestions cleared'); })),
-      ...section('Google Drive', h('div', { className: 'row' }, h('i', { style: `--c:${candy.Sky}` }, icon('cloud', 19)), h('span', {}, 'Signed in as'), h('em', {}, S.account)),
+        flip('sparkles', candy.Tangerine, 'Thought of the day', 'thought', 'A new one every day on your home screen'),
+        row('tag', candy.Sky, 'Labels', labels, { value: allLabels().length ? String(allLabels().length) : '' })]]],
+    you: ['Name and app lock', 'user-round', candy.Tangerine, 'Your name, fingerprint or PIN', () => [['', row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name, sub: 'Shown above Today’s greeting' }),
+        row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' })]]],
+    reading: ['Reading and forms', 'file-text', candy.Tomato, 'PDFs, read aloud, words for forms', () => [['Reading', row('headphones', candy.Sky, 'Read aloud language', voiceLang, { value: prefs.voiceLang ? langName(prefs.voiceLang) : 'Automatic' }), choose('Reading speed', [[0.75, 'Slow'], [1, 'Normal'], [1.25, 'Fast'], [1.6, 'Faster']], 'voiceRate'),
+        flip('moon', candy.Grape, 'Always open PDFs in night mode', 'night', 'Dark pages, light words'), flip('sun', candy.Tangerine, 'Keep the screen on', 'awake', 'While a file is open'), flip('search', candy.Mint, 'Show the number of search results', 'findCount', 'Such as 3 of 12, when you find in a PDF'), row('layout-grid', candy.Sky, 'Keyboard shortcuts', shortcuts)], ['Forms', flip('pen-line', candy.Mint, 'Offer words you used before', 'suggest', 'When adding text in Fill & Sign. Kept on this device only'), knownWords().length > 0 && row('brush-cleaning', candy.Tomato, 'Clear suggestions', () => { forgetWords(); draw(); toast('Suggestions cleared'); })]]],
+    data: ['Google Drive and your data', 'cloud', candy.Mint, 'Sync, export, recycle bin, sign out', () => [['Google Drive', h('div', { className: 'row' }, h('i', { style: `--c:${candy.Sky}` }, icon('cloud', 19)), h('span', {}, 'Signed in as'), h('em', {}, S.account)),
         S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn) : row('cloud-upload', candy.Mint, 'Sync now', () => sync(), { value: S.status === 'saved' ? 'Saved' : STATUS[S.status] }),
         h('p', {}, 'Notes, lists, voice memos, mind maps, files, folders and their pictures are kept in a hidden folder of your Google Drive that only Dingo can read.'),
-        row('file-archive', candy.Tangerine, 'Export library', exporting, { sub: 'Your notes, pictures, recordings and files as a ZIP. Locked notes are left out.' }), row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in the last 30 days' }), row('x', candy.Tomato, 'Sign out', leave), row('trash-2', candy.Tomato, 'Delete everything', erase, { sub: 'From your Google Drive and all your devices' })),
-      ...section('About', row('sparkles', candy.Sky, 'What’s new', () => sheet('What’s new', `Dingo ${VERSION}`, NEWS.map(n => h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('check', 18)), h('span', {}, n))))), canInstall() && row('smartphone', candy.Sky, 'Install Dingo on this device', install), row('smartphone', candy.Grape, 'Show the welcome again', () => welcome()),
-        link('message-square', candy.Tomato, 'Report a problem or ask for a feature', REPO + '/issues'), link('code-xml', candy.Grape, 'Source code', REPO), link('code-xml', candy.Tangerine, 'Artefact, the app it’s based on', 'https://github.com/ArtefactApp/Artefact'), link('scroll-text', candy.Mint, 'Credits and licences', 'licences.html'), link('lock', candy.Sky, 'Privacy policy', '../privacy.html'))));
+        row('file-archive', candy.Tangerine, 'Export library', exporting, { sub: 'Your notes, pictures, recordings and files as a ZIP. Locked notes are left out.' }), row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in the last 30 days' }), ], ['Leaving', row('x', candy.Tomato, 'Sign out', leave), row('trash-2', candy.Tomato, 'Delete everything', erase, { sub: 'From your Google Drive and all your devices' })]]],
+    about: ['About Dingo', 'info', candy.Sky, 'What’s new, help, credits, privacy', () => [['', row('sparkles', candy.Sky, 'What’s new', () => sheet('What’s new', `Dingo ${VERSION}`, NEWS.map(n => h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('check', 18)), h('span', {}, n))))), canInstall() && row('smartphone', candy.Sky, 'Install Dingo on this device', install), row('smartphone', candy.Grape, 'Show the welcome again', () => welcome()),
+        link('message-square', candy.Tomato, 'Report a problem or ask for a feature', REPO + '/issues'), link('code-xml', candy.Grape, 'Source code', REPO), link('code-xml', candy.Tangerine, 'Artefact, the app it’s based on', 'https://github.com/ArtefactApp/Artefact'), link('scroll-text', candy.Mint, 'Credits and licences', 'licences.html'), link('lock', candy.Sky, 'Privacy policy', '../privacy.html')]]],
+  };
+  const page = PAGES[nav.settings];
+  const draw = () => {
+    const at = root.scrollTop, section = ([title, ...kids]) => [title ? h('h2', {}, title) : h('div', { className: 'gap' }), h('section', { className: 'panel' }, ...kids)];
+    root.replaceChildren(h('div', { className: 'sheetof' }, h('header', { className: 'top' }, backButton(back)), h('h1', { className: 'title' + (page ? ' inner' : '') }, page ? page[0] : 'Settings'),
+      ...(page ? page[4]().flatMap(section) : [
+        ...section(['', S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn, { sub: S.account }) : h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('cloud', 19)), h('span', {}, S.account, h('small', {}, STATUS[S.status])))]),
+        ...section(['', Object.entries(PAGES).map(([k, [name, sign, colour, sub]]) => row(sign, colour, name, () => go({ settings: k }), { sub }))]),
+        canInstall() && h('div', { className: 'gap' }), canInstall() && h('section', { className: 'panel' }, row('smartphone', candy.Sky, 'Install Dingo on this device', install))])));
     root.scrollTop = at;
   };
   root.refresh = draw; draw();

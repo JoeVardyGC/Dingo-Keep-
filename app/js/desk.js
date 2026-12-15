@@ -7,6 +7,7 @@ import { importSound, play, playing, recording, startRecording } from './recorde
 import { thoughtFor } from './thoughts.js';
 import { lookInside, progress, within } from './inside.js';
 import { mascot } from './mascot.js';
+import { allLabels, extras, marks, reminders, wears } from './keep.js';
 import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCard } from './files.js';
 import { photosToPdf } from './tools.js';
 
@@ -21,15 +22,20 @@ const EMPTY = {
   Pdfs: ['No PDFs yet', 'Open one, scan a paper, or turn photos into a PDF.', 'square', 'Open file', () => openFile()],
   Images: ['No pictures yet', 'Add photos to a note and they gather here.', 'flower', 'New note', () => newNote('Text')],
   Audio: ['Say something', 'Tap the microphone and talk. Your voice notes go to your own Drive.', 'circle', 'Record a voice note', () => record()],
+  Archive: ['The archive is empty', 'Archive a note from its menu when you’re done with it. It leaves your desk, but you can still find it here and in search.', 'square', 'Back to your desk', () => swap({ shelf: 'All' })],
+  Reminders: ['No reminders', 'Open a note’s menu and choose Remind me.', 'circle', 'New note', () => newNote('Text')],
   Folders: ['No folders yet', 'Keep related notes together in a folder.', 'blob', 'New folder', () => nameFolder()],
 };
+const NOLABEL = ['Nothing with this label', 'Open a note’s menu and choose Labels to add it.', 'square', 'Back to your desk', () => swap({ shelf: 'All' })];
+/** The desk's heading for a shelf: a label's own name for a label. */
+const headOf = k => (k.startsWith('label:') ? k.slice(6) : { Archive: 'Archive', Reminders: 'Reminders' }[k] || SHELVES[k][1]);
 const ICONS = ['📁', '📚', '📝', '🎓', '🔬', '🧪', '📐', '🧮', '🧠', '💡', '🎨', '🎵', '💼', '🏠', '✈️', '❤️'];
 let find = '', dragged = false;
 /** The button beside +: [label, icon, what it does]. */
 export const SHORTCUTS = { Voice: ['Voice note', 'mic', () => record()], Scan: ['New scan', 'file-scan', () => go({ tool: { name: 'scan' } })], Qr: ['QR scanner', 'qr-code', () => go({ tool: { name: 'qr' } })], Note: ['New note', 'square-pen', () => newNote('Text')], List: ['To-do list', 'list-checks', () => newNote('List')], None: ['None', '', null] };
 export const shelvesInOrder = () => { const all = Object.keys(SHELVES), mine = prefs.shelves.filter(k => all.includes(k)); return [...mine, ...all.filter(k => !mine.includes(k))]; };
 /** Where each step of the first list is tried. */
-const TRY = { theme: () => go({ settings: true }), wallpaper: () => go({ settings: true }), home: () => go({ settings: true }), name: () => dispatchEvent(new Event('nameme')), thought: () => go({ page: 'thoughts' }), voice: () => record(), map: () => newNote('Map'), scan: () => go({ tool: { name: 'scan' } }) };
+const TRY = { theme: () => go({ settings: 'look' }), wallpaper: () => go({ settings: 'look' }), home: () => go({ settings: 'home' }), name: () => dispatchEvent(new Event('nameme')), thought: () => go({ page: 'thoughts' }), voice: () => record(), map: () => newNote('Map'), scan: () => go({ tool: { name: 'scan' } }) };
 
 export const newNote = (kind, fields = {}) => go({ note: add(kind, { folder: nav.page === 'desk' ? nav.folder : '', ...fields }).id });
 export const record = () => startRecording(drawDock);
@@ -37,11 +43,14 @@ export const record = () => startRecording(drawDock);
 // ---- what is on the desk -------------------------------------------------------------------------
 const sorted = list => [...list].sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || b.updated - a.updated);
 function items() {
-  const { notes, folders } = S.lib, all = sorted(notes), of = n => ({ key: 'n:' + n.id, n }), fold = f => ({ key: 'f:' + f.id, f }), doc = d => ({ key: 'd:' + d.id, d });
+  const { notes, folders } = S.lib, every = sorted(notes), all = every.filter(n => !n.filed), of = n => ({ key: 'n:' + n.id, n }), fold = f => ({ key: 'f:' + f.id, f }), doc = d => ({ key: 'd:' + d.id, d });
   const q = find.trim().toLowerCase();
-  if (q) return all.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text)].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q) || within(f, q)).map(doc));
+  if (q) return every.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text), ...(n.labels || [])].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q) || within(f, q)).map(doc));
   if (nav.folder) return all.filter(n => n.folder === nav.folder).map(of).concat(recent().filter(f => f.folder === nav.folder).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(doc));
+  if (nav.shelf.startsWith('label:')) return all.filter(n => wears(n, nav.shelf.slice(6))).map(of);
   switch (nav.shelf) {
+    case 'Archive': return every.filter(n => n.filed).sort((a, b) => b.filed - a.filed).map(of);
+    case 'Reminders': return reminders().map(of);
     case 'Notes': return all.filter(n => n.kind === 'Text' || n.kind === 'Map').map(of);
     case 'Todo': return all.filter(n => n.kind === 'List').map(of);
     case 'Audio': return all.filter(n => n.kind === 'Voice').map(of);
@@ -59,7 +68,7 @@ function items() {
     }
   }
 }
-export const pictures = () => sorted(S.lib.notes).filter(n => n.images?.length && !locked(n)).sort((a, b) => b.updated - a.updated).flatMap(n => n.images.map(name => ({ n, name })));
+export const pictures = () => sorted(S.lib.notes).filter(n => n.images?.length && !locked(n) && !n.filed).sort((a, b) => b.updated - a.updated).flatMap(n => n.images.map(name => ({ n, name })));
 const orderKey = () => (nav.folder ? 'folder_' + nav.folder : nav.shelf);
 /** The owner's own order, with anything new in front. */
 function inOrder(list) {
@@ -77,7 +86,7 @@ function card(it) {
   const files = () => go({ page: 'files', folder: '' });
   const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
     : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
-  e.dataset.key = it.key;
+  e.dataset.key = it.key; if (it.n) { const m = marks(it.n); if (m) e.append(m); }
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
   return e;
 }
@@ -127,7 +136,7 @@ function showPlaying(e) {
 }
 addEventListener('voiceplay', () => document.querySelectorAll('[data-voice]').forEach(showPlaying));
 function folderCard(f) {
-  return open(h('article', { className: `card folder t-${toneOf(f.id)}` }, glyph(f, f.icon?.includes('.') ? 64 : 56), h('h3', {}, f.name), h('small', {}, count([...S.lib.notes, ...S.lib.files].filter(n => n.folder === f.id).length, 'item', 'items'))), f.name, () => go({ folder: f.id }));
+  return open(h('article', { className: `card folder t-${toneOf(f.id)}` }, glyph(f, f.icon?.includes('.') ? 64 : 56), h('h3', {}, f.name), h('small', {}, count([...S.lib.notes, ...S.lib.files].filter(n => n.folder === f.id && !n.filed).length, 'item', 'items'))), f.name, () => go({ folder: f.id }));
 }
 const chip = (label, name, act) => h('button', { className: 'photochip', onclick: e => { e.stopPropagation(); if (!dragged) act(); } }, name && icon(name, 16), label);
 function highlights(pics) {
@@ -144,7 +153,7 @@ export function noteMenu(id, at) {
     voice && !lock && ['Rename', 'pencil', () => nameVoice(id)],
     voice && !lock && ['Save to Downloads', 'file-down', () => exportVoice(n)],
     [n.pinned ? 'Unpin' : 'Pin to the top', 'pin', () => patch(id, { pinned: !note(id).pinned })],
-    ['Move to folder', 'folder-open', () => pickFolder(id, at)],
+    ['Move to folder', 'folder-open', () => pickFolder(id, at)], ...extras(id),
     !voice && ['Open', 'external-link', () => go({ note: id })],
     !lock && n.images?.length > 0 && ['Edit picture', 'sliders-horizontal', () => go({ note: id, photo: n.images[0] })],
     ['Delete', 'trash-2', () => dropNote(id), { danger: true }],
@@ -265,7 +274,7 @@ addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidt
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
 const places = () => [
   ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
-  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], ['Settings', 'settings', () => go({ settings: true })],
+  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], ['Settings', 'settings', () => go({ settings: true })],
 ];
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
 export function openSearch() {
@@ -291,14 +300,25 @@ export function deskScreen() {
   const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
   const screen = h('div', { className: 'page desktop' },
     h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 40, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), more),
-    h('h1', { className: `title ${f ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : SHELVES[shelf][1]),
-    !f && h('nav', { className: 'chips', ariaLabel: 'Shelves' }, shelvesInOrder().filter(k => !prefs.shelvesOff.includes(k)).map(k => [k, SHELVES[k]]).map(([k, [label]]) => lens(h('button', { className: 'chip glass' + (k === shelf ? ' on' : ''), ariaCurrent: k === shelf ? 'page' : null, onclick: () => { if (k !== nav.shelf) swap({ shelf: k }); } }, label)))),
+    h('h1', { className: `title ${f || !SHELVES[shelf] ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : headOf(shelf)),
+    !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves' }, chips()),
     h('div', { id: 'cards', className: 'cards' }));
   return screen;
 }
+const chipsNow = () => [nav.shelf, ...prefs.shelvesOff, ...allLabels()].join('\n');
+/** The shelves, with the labels in use right after the first so a phone shows them too. */
+function chips() {
+  const shelf = nav.shelf, one = (k, label, sign) => lens(h('button', { className: 'chip glass' + (sign ? ' labelchip' : '') + (k === shelf ? ' on' : ''), ariaCurrent: k === shelf ? 'page' : null, onclick: () => { if (k !== nav.shelf) swap({ shelf: k }); else if (sign) swap({ shelf: 'All' }); } }, sign && icon(sign, 15), label));
+  const mine = shelvesInOrder().filter(k => !prefs.shelvesOff.includes(k)).map(k => one(k, SHELVES[k][0]));
+  const special = [...new Set([...['Archive', 'Reminders'].filter(k => k === shelf), ...allLabels().map(l => 'label:' + l), ...(shelf.startsWith('label:') ? [shelf] : [])])].map(k => one(k, headOf(k), k === 'Archive' ? 'archive' : k === 'Reminders' ? 'bell' : 'tag'));
+  mine.splice(1, 0, ...special); drawnChips = chipsNow();
+  return mine;
+}
+let drawnChips = '';
 export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
+  if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;
   const list = inOrder(items()), focus = document.activeElement?.closest?.('.card')?.dataset.key;
@@ -311,7 +331,7 @@ function nothing() {
   if (S.status === 'loading') return h('div', { className: 'empty' }, h('p', {}, STATUS.loading));
   if (find && /^Looking/.test(progress())) return h('div', { className: 'empty' }, h('h2', {}, 'Looking…'), h('p', {}, 'Going through the words in your PDFs.'));
   if (find) return h('div', { className: 'empty' }, h('h2', {}, 'Nothing found'), h('p', {}, `Nothing here has “${find}” in it.`));
-  const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf];
+  const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf] || NOLABEL;
   return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));
 }
 /** A word at the top only when something needs doing: saved is what's expected. */
