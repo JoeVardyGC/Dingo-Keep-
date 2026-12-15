@@ -7,6 +7,7 @@ import { combine, drawPage, openPdf, pageText, rearrange, shrinkPdf, stamp, text
 import { passwordFor } from './viewer.js';
 import { spread } from './desk.js';
 import { knownWords, learnWord } from './words.js';
+import { readFile } from './ocr.js';
 
 const onPdf = (title, act) => () => choosePdf(title, act), screen = (name, title) => onPdf(title, f => go({ tool: { name, id: f.id } }));
 // key, name, icon, what it does, tone, where it's listed, what it starts
@@ -17,6 +18,7 @@ const TOOLS = [
   ['combine', 'Combine', 'combine', 'Join several files into one PDF', 'sky', 'Create Edit', () => go({ tool: { name: 'combine', ids: [] } })],
   ['organise', 'Organise', 'layout-grid', 'Reorder, rotate and delete pages', 'sage', 'Edit', screen('organise', 'Organise pages')],
   ['split', 'Split', 'scissors', 'Turn one PDF into several', 'butter', 'Edit', onPdf('Split', split)],
+  ['ocr', 'Make searchable', 'scan-text', 'Read the words in a scan so you can search it', 'butter', 'Edit Read', onPdf('Make searchable', searchable)],
   ['read', 'Read aloud', 'headphones', 'Listen to a PDF', 'orchid', 'Read', onPdf('Read aloud', f => go({ file: f.id, read: true }))],
   ['compress', 'Compress', 'file-archive', 'Make a PDF smaller', 'peach', 'Convert', onPdf('Compress', compress)],
   ['photos', 'Photos to PDF', 'images', 'Turn your photos into one PDF', 'blush', 'Create Convert', photosToPdf],
@@ -103,6 +105,18 @@ function toPictures(f) {
     doc.loadingTask.destroy();
     if (many) { go({ page: 'desk', folder }); toast(`${count(pages, 'picture', 'pictures')} saved in a new folder`); } else openIt(one);
   });
+}
+export function searchable(f) {
+  busy('Make searchable', async say => {
+    say('Getting ready. The first time, about 7 MB is downloaded.');
+    const many = await readFile(f.id, (n, all) => say(`Reading page ${n} of ${all}`), passwordFor(f));
+    toast(many ? `${count(many, 'word', 'words')} read. You can search this PDF now.` : 'There were no new words to read in this PDF.');
+  });
+}
+/** A new scan is read by itself, while the person goes on. Not on a connection set to save data. */
+export function readNew(f) {
+  if (!prefs.readScans || navigator.connection?.saveData) return;
+  readFile(f.id).then(many => { if (many) toast('The words in your scan can be searched now'); }).catch(e => console.warn('Scan:', e.message));
 }
 function compress(f) {
   const go = async (side, quality) => {

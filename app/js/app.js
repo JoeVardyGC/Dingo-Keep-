@@ -91,6 +91,8 @@ watch(what => {
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();
   if (nav.file && !fileOf(nav.file)) { if (what === 'remote') { toast('This file was deleted on another device.'); back(); } return; }
+  // the same file with its words read, or changed on another device: shown again from where it was
+  if (nav.file && layers.file?.media && layers.file.media !== fileOf(nav.file).media) { layers.file.quit?.(); again('file'); }
   layers.file?.refresh();
   if (what === 'local') { shown = JSON.stringify(note(nav.note)); return; }
   if (nav.folder && !folderOf(nav.folder)) return back();

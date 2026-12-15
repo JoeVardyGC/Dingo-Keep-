@@ -123,6 +123,7 @@ export function viewer(id) {
   }
   fill().catch(e => { if (!gone) body.replaceChildren(h('div', { className: 'empty' }, h('h2', {}, 'This file won’t open'), h('p', {}, ['missing', 'offline'].includes(e.message) ? whyNot(e) : 'It may be damaged or locked. You can still download it.'), pill('Download', () => download(f), { tint: candy.Sky }))); });
   root.quit = () => { gone = true; stop(); removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', stayOn); awake?.release(); near.disconnect(); inView.disconnect(); doc?.loadingTask.destroy(); };
+  root.media = f.media;
   root.refresh = () => { const now = fileOf(id); if (now) { name.textContent = bare(now); mark(); } };
   mark(); setTimeout(() => { if (fileOf(id)) openedFile(id); });
   return root;

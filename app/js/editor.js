@@ -5,6 +5,7 @@ import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
 import { mapEditor } from './mapeditor.js';
 import { extras } from './keep.js';
+import { joined, listen } from './dictate.js';
 import { url, whyNot } from './store.js';
 
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
@@ -35,7 +36,7 @@ export function noteScreen(id) {
   const tools = list ? [tool('plus', 'Add an item', () => body.add(), true), tool('brush-cleaning', 'Clear ticked items', () => body.clear())]
     : [tool('bold', 'Bold', () => body.bold(), true), tool('heading', 'Heading', () => body.head()), tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
   const root = page(top(id, more), title, when, body.root, pics);
-  root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
+  root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
 /** Typed as plain text; read back with its bold, its headings and its links. */
@@ -84,8 +85,13 @@ function textBody(id) {
     put(s.slice(0, i) + (on ? s.slice(i + 2) : '# ' + s.slice(i)), p, p);
   };
   area.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); bold(); } });
+  const say = t => {
+    const away = area.hidden, a = away ? area.value.length : area.selectionStart, b = away ? a : area.selectionEnd, s = area.value, add = joined(s.slice(0, a), t), value = s.slice(0, a) + add + s.slice(b);
+    if (!away) return put(value, a + add.length);
+    area.value = value; patch(id, { body: value }); read();
+  };
   read();
-  return { root, bold, head };
+  return { root, bold, head, say };
 }
 function listBody(id) {
   const root = h('div', {}), all = () => note(id).items || [], set = items => patch(id, { items });
@@ -118,7 +124,11 @@ function listBody(id) {
     toast('Completed tasks archived', 'Undo', () => { const y = note(id); if (!y) return; patch(id, { items: [...was, ...y.items.filter(i => !was.some(w => w.id === i.id))], archived: y.archived.filter(i => !gone.has(i.id)) }); if (root.isConnected) draw(); });
   };
   draw();
-  return { root, add: () => insert(all().length), clear };
+  const say = t => {
+    const text = joined('', t), last = all().at(-1);
+    set(last && !last.text.trim() ? all().map(i => (i === last ? { ...i, text } : i)) : [...all(), { id: uid(), text, done: false }]); draw();
+  };
+  return { root, add: () => insert(all().length), clear, say };
 }
 export function plain(n) {
   const body = n.kind === 'List' ? (n.items || []).filter(i => i.text.trim()).map(i => (i.done ? '☑ ' : '☐ ') + i.text).join('\n') : (n.body || '').replace(/\*\*/g, '');

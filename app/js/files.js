@@ -92,7 +92,7 @@ export function toFolder(f, at) {
 export function fileMenu(id, at, more = []) {
   const f = fileOf(id);
   if (!f) return;
-  menu(at, [nav.file !== id && ['Open', 'external-link', () => openIt(f)], ...more, [f.starred ? 'Remove star' : 'Star', 'star', () => changeFile(id, { starred: !fileOf(id).starred })], ['Rename', 'pencil', () => nameFile(f)], ['Move to folder', 'folder-open', () => toFolder(f, at)],
+  menu(at, [nav.file !== id && ['Open', 'external-link', () => openIt(f)], ...more, [f.starred ? 'Remove star' : 'Star', 'star', () => changeFile(id, { starred: !fileOf(id).starred })], ['Rename', 'pencil', () => nameFile(f)], ['Move to folder', 'folder-open', () => toFolder(f, at)], kindOf(f) === 'pdf' && ['Make searchable', 'scan-text', () => import('./tools.js').then(t => t.searchable(f))],
     navigator.canShare && ['Share', 'share-2', () => share(f)], ['Download', 'file-down', () => download(f)], ['Delete', 'trash-2', () => dropFile(id), { danger: true }]]);
 }
 /** Asks for one PDF: from Files, or from this device. */

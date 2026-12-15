@@ -48,6 +48,21 @@ export async function findOn(doc, n, words) {
   }
   return out;
 }
+/** Writes words behind a page's picture without showing them: [{ n (from 0), lines: [{ text, from, to, tall }] }], in the PDF's own points. */
+export async function hideWords(blob, pages) {
+  const L = await making(), doc = await edit(blob), font = await doc.embedFont(L.StandardFonts.Helvetica), can = s => { try { font.encodeText(s); return true; } catch { return false; } };
+  for (const { n, lines } of pages) {
+    const page = doc.getPage(n), name = page.node.newFontDictionary('DingoWords', font.ref), ops = [L.pushGraphicsState(), L.beginText(), L.setTextRenderingMode(L.TextRenderingMode.Invisible)];
+    for (const { text, from, to, tall } of lines) {
+      const s = can(text) ? text : [...text.normalize('NFD')].filter(can).join(''), dx = to[0] - from[0], dy = to[1] - from[1], long = Math.hypot(dx, dy), size = Math.max(2, tall * 0.8), w = s && font.widthOfTextAtSize(s, size);
+      if (!w || !long) continue;
+      const k = long / w, c = dx / long, z = dy / long;
+      ops.push(L.setFontAndSize(name, size), L.setTextMatrix(c * k, z * k, -z, c, from[0], from[1]), L.showText(font.encodeText(s + ' ')));
+    }
+    page.pushOperators(...ops, L.endText(), L.popGraphicsState());
+  }
+  return save(doc);
+}
 export const toJpeg = (canvas, quality = 0.9) => new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
 
 async function edit(blob) {

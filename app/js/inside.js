@@ -65,5 +65,5 @@ export function progress() {
   if (!wanted) return '';
   if (left && busy) return `Looking inside your PDFs: ${all - left} of ${all}`;
   const files = list(), blank = files.filter(f => read.get(f.media)?.pages.length === 0).length, away = files.filter(f => later.has(f.media)).length, pdfs = n => (n === 1 ? '1 PDF' : `${n} PDFs`);
-  return [blank && `${pdfs(blank)} ${blank === 1 ? 'is a scan or locked' : 'are scans or locked'}, so only ${blank === 1 ? 'its name' : 'their names'} can be searched.`, away && `${pdfs(away)} couldn’t be opened just now.`].filter(Boolean).join(' ');
+  return [blank && `${pdfs(blank)} ${blank === 1 ? 'is a scan or locked' : 'are scans or locked'}, so only ${blank === 1 ? 'its name' : 'their names'} can be searched. For a scan, choose Make searchable in its menu.`, away && `${pdfs(away)} couldn’t be opened just now.`].filter(Boolean).join(' ');
 }
