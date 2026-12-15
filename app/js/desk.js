@@ -305,6 +305,8 @@ export function deskScreen() {
     h('div', { id: 'cards', className: 'cards' }));
   return screen;
 }
+/** "Welcome, Ama" over the desk, for someone's first two days. */
+const greeting = () => (prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5 ? `Welcome${prefs.name ? ', ' + prefs.name : ' to Dingo'}` : '');
 const chipsNow = () => [nav.shelf, ...prefs.shelvesOff, ...allLabels()].join('\n');
 /** The shelves, with the labels in use right after the first so a phone shows them too. */
 function chips() {
@@ -318,6 +320,8 @@ let drawnChips = '';
 export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
+  const hi = nav.shelf === 'All' && !nav.folder ? greeting() : '';
+  if (($('#greet')?.textContent || '') !== hi) { $('#greet')?.remove(); if (hi) $('#deskname').before(h('p', { id: 'greet', className: 'greet' }, hi)); }
   if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;

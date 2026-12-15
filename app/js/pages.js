@@ -32,6 +32,15 @@ export function todayScreen() {
     h('button', { className: 'today date', onclick: toDesk(todo.length ? 'Todo' : 'All') }, set(now.toLocaleDateString([], { weekday: 'long' }), 55, 37.6 * (now.toLocaleDateString([], { weekday: 'long' }).length > 8 ? 0.84 : 1), { x: 22, css: 'font-weight:700;letter-spacing:-.035em;' }), set(now.toLocaleDateString([], { day: 'numeric', month: 'short' }), 96, 32, { x: 22, css: 'font-weight:300;color:#59636d;' }),
       set(todo.length ? count(todo.length, 'to-do left', 'to-dos left') : 'Nothing left to do', 133, 13.4, { x: 22, css: 'font-weight:500;color:#3B6593;' }), todo[0] && set(todo[0].text, 153, 11.1, { x: 22, right: 16, className: 'one', css: 'color:#1E1515;' }), set(soon ? count(soon, 'reminder today', 'reminders today') : 'Daily Overview', 177, 11.1, { x: 22, css: 'color:#59636d;' }))));
 }
+/** Once, the first time someone is on their desk: what to call them. Their welcome then stands over the desk for two days. */
+export function firstHello() {
+  if (prefs.greeted || document.querySelector('dialog[open]')) return;
+  const greet = fields => { setPref({ greeted: Date.now(), ...fields }); dispatchEvent(new Event('home')); };
+  if (prefs.name) return greet();
+  const i = h('input', { placeholder: 'Your name', ariaLabel: 'Your name', maxLength: 40, autocomplete: 'given-name' });
+  dialog({ title: 'What should we call you?', name: 'user-round', tint: candy.Sky, body: h('div', {}, h('p', {}, 'Your name is shown on your desk and above Today’s greeting. You can change it in Settings.'), h('div', { className: 'field' }, i)), yes: 'Continue', no: 'Skip', go: () => { const name = i.value.trim().replace(/\s+/g, ' '); if (!name) { i.focus(); return false; } greet({ name }); } })
+    .addEventListener('close', () => { if (!prefs.greeted) greet(); });
+}
 export const nameMe = () => askText({ title: 'Your name', name: 'user-round', tint: candy.Tangerine, value: prefs.name, hint: 'Shown above Today’s greeting', empty: true, go: v => { setPref({ name: v }); dispatchEvent(new Event('look')); } });
 
 // ---- thought of the day ----------------------------------------------------------------------------

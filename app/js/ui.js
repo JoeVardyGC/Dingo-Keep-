@@ -29,7 +29,7 @@ const PRESETS = {
   Crystal: { blur: 0.3, h: 1.5, a: 1.6, tint: 0.6, sat: 1.7, split: true }, Lite: { blur: 0, h: 0, a: 0, tint: 1.4, sat: 1 },
 };
 export const presets = Object.keys(PRESETS);
-const DEFAULTS = { theme: 'system', glass: 'Crystal', wallpaper: 'Aurora', solid: false, systemFont: false, clean: false, labels: false, haptics: true, shelves: [], shelvesOff: [], createOff: [], shortcut: 'Voice', thought: true, night: false, awake: false, findCount: true, readScans: true, voiceLang: '', voiceRate: 1, suggest: true, name: '', order: {}, picture: '', pictureName: '' };
+const DEFAULTS = { theme: 'system', glass: 'Crystal', wallpaper: 'Aurora', solid: false, systemFont: false, clean: false, labels: false, haptics: true, shelves: [], shelvesOff: [], createOff: [], shortcut: 'Voice', thought: true, night: false, awake: false, findCount: true, readScans: true, voiceLang: '', voiceRate: 1, suggest: true, name: '', order: {}, picture: '', pictureName: '', greeted: 0 };
 export const prefs = { ...DEFAULTS };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('dingo.look') || '{}')); } catch { /* the app's own look */ }
 /** What goes to Drive: everything but the picture's bytes, which go as a file. */

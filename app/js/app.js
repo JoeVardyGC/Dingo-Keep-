@@ -7,10 +7,10 @@ import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, 
 import { growAll, noteScreen } from './editor.js';
 import { mapEditor } from './mapeditor.js';
 import { photoScreen } from './photoeditor.js';
-import { nameMe, thoughtsScreen, todayScreen } from './pages.js';
+import { firstHello, nameMe, thoughtsScreen, todayScreen } from './pages.js';
 import { settingsScreen } from './settings.js';
 import { lockNow } from './lock.js';
-import { picked, welcome, welcomed } from './welcome.js';
+import { picked, settledIn, welcome, welcomed } from './welcome.js';
 import { takeShared } from './shared.js';
 import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
@@ -81,12 +81,16 @@ let shown = '', chosen = [];
 async function settle() {
   await takeLook();
   await new Promise(r => setTimeout(r)); // once signing in has seen that all is saved, and laid out a new person's first cards
-  const p = S.status === 'saved' && picked();
+  const saved = S.status === 'saved', p = saved && picked();
   if (p) { chosen = Object.keys(p); setPref(p); }
+  // only once their own look has come from Drive: it may know their name already
+  if (saved) helloSoon();
 }
+let waiting = 0;
+function helloSoon() { clearTimeout(waiting); if (!prefs.greeted) waiting = setTimeout(() => { if (!S.account) return; firstHello(); if (!prefs.greeted && !document.querySelector('.box input[autocomplete=given-name]')) helloSoon(); }, 1200); }
 watch(what => {
   if (what === 'remote') settle();
-  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); openAsked(); ringSoon(); return; }
+  if (what === 'open') { settledIn(); $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); openAsked(); ringSoon(); return; }
   if (what === 'new') { for (const step of chosen) tried(step); return; }
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();

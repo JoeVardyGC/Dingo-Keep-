@@ -15,8 +15,9 @@ const PAGES = [
 ];
 const THEMES = [['Aurora', 'Aurora', 'Soft blue'], ['Lagoon', 'Lagoon', 'Sea green'], ['Ember', 'Ember', 'Warm sunset']];
 const SEEN = 'dingo.seen', PICKED = 'dingo.picked';
-/** Whether this device has been through the welcome. */
+/** Whether someone has signed in on this device: until then every visit starts with the welcome, in the browser and once installed. */
 export const welcomed = () => { try { return !!localStorage.getItem(SEEN); } catch { return true; } };
+export const settledIn = () => { try { localStorage.setItem(SEEN, '1'); } catch { /* shown again next time */ } };
 /** What was chosen before signing in, until it's with the notes; taken once. */
 export function picked() { try { const p = JSON.parse(localStorage.getItem(PICKED)); localStorage.removeItem(PICKED); return p; } catch { return null; } }
 function choose(fields) {
@@ -38,7 +39,7 @@ let open = false;
 export function welcome(first = false) {
   if (open) return;
   open = true; let at = 0;
-  const d = h('dialog', { className: 'intro', onclose: () => { open = false; d.remove(); try { localStorage.setItem(SEEN, '1'); } catch { /* shown again next time */ } document.querySelector('.welcome .google')?.focus(); } });
+  const d = h('dialog', { className: 'intro', onclose: () => { open = false; d.remove(); document.querySelector('.welcome .google')?.focus(); } });
   const draw = () => {
     const [eyebrow, title, accent, body, art] = PAGES[at], last = at === PAGES.length - 1;
     if (last) d.dataset.skin = prefs.wallpaper; else delete d.dataset.skin;

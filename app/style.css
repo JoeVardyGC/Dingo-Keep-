@@ -325,3 +325,5 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 @media (prefers-contrast: more) { :root { --soft: var(--ink); --faint: var(--ink); --line: currentColor; } }
 [data-theme=dark] .today.date { background: rgb(240 244 252 / .95); } [data-theme=dark] .today.thought { background: rgb(250 240 238 / .96); }
 [data-theme=dark] .check:not(.done) { background: rgb(0 0 0 / .14); } .settings h2 { color: var(--hero); }
+.greet { font: 600 19px/26px var(--ui); color: var(--hero); overflow-wrap: anywhere; margin: 8px 0 -10px; padding: 0 8px; } .howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
+@media (min-width: 700px) { .desktop .greet { text-align: center; font-size: 22px; line-height: 30px; } }
