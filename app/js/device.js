@@ -27,5 +27,8 @@ export const readMedia = name => tx(['media'], 'readonly', (t, done) => { const 
 export const mediaHeld = () => tx(['media'], 'readonly', (t, done) => { const r = t.objectStore('media').getAllKeys(); r.onsuccess = () => done(r.result); });
 export const freshMedia = () => tx(['media'], 'readonly', (t, done) => { const out = []; done(out); const r = t.objectStore('media').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; if (c.value.fresh) out.push([c.key, c.value.blob]); c.continue(); }; });
 export const dropMedia = names => tx(['media'], 'readwrite', t => { for (const n of names) t.objectStore('media').delete(n); });
+/** Google's pass for this folder, good for an hour: reopening the app within it needs no sign-in. */
+export const keepPass = pass => tx(['kv'], 'readwrite', t => { pass ? t.objectStore('kv').put(pass, 'pass') : t.objectStore('kv').delete('pass'); });
+export const readPass = () => tx(['kv'], 'readonly', (t, done) => { const r = t.objectStore('kv').get('pass'); r.onsuccess = () => done(r.result); });
 /** Nothing of theirs stays once they sign out. */
 export const wipe = () => tx(['kv', 'media'], 'readwrite', t => { t.objectStore('kv').clear(); t.objectStore('media').clear(); });

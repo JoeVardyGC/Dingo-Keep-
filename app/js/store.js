@@ -2,7 +2,7 @@
 import { CLIENT_ID, SCOPE } from './config.js';
 import { Drive } from './drive.js';
 import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
-import { dropMedia, freshMedia, installed, keepCopy, mediaHeld, putMedia, readCopy, readMedia, wipe } from './device.js';
+import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, wipe } from './device.js';
 import { readMap } from './mind.js';
 import { starter } from './starter.js';
 
@@ -130,7 +130,14 @@ export async function openCopy() {
   } catch (e) { console.warn('Copy:', e?.message); return false; }
   navigator.storage?.persist?.().catch(() => {});
   tell('open'); tell('remote');
+  resume();
   return true;
+}
+/** Goes back to syncing without a word while Google's last pass still holds. */
+async function resume() {
+  const p = navigator.onLine && await readPass().catch(() => null);
+  if (!p || S.drive || closing || p.account !== S.account || p.until < Date.now()) return;
+  S.drive = new Drive(p.token); setStatus('saving'); sync();
 }
 const waiting = () => (navigator.onLine ? 'signin' : 'offline');
 /** Brings down what isn't here yet, newest first, so it opens without internet; drops what nothing uses. */
@@ -172,6 +179,7 @@ export async function sync() {
       setStatus(S.dirty ? 'saving' : 'saved');
     } catch (e) {
       S.dirty = S.dirty || S.sending;
+      if (installed && e.status === 401) keepPass(null).catch(() => {});
       setStatus(e.status === 401 ? 'signin' : e.message === 'newer-version' ? 'newer' : installed && !navigator.onLine ? 'offline' : 'failed');
       console.warn('Sync:', e.message);
     }
@@ -217,26 +225,40 @@ let say = () => {};
 export const speakThrough = fn => { say = fn; };
 const ACCOUNT = 'dingo.account';
 export const remembered = () => { try { return localStorage.getItem(ACCOUNT) || ''; } catch { return ''; } };
-export function signIn() {
+let asking = 0, gaveUp = false, quietly = false;
+/** [quiet] is the app's own doing, at the person's first touch; it says nothing if it doesn't work out. */
+export function signIn(quiet) {
+  quietly = quiet === true;
   if (!CLIENT_ID) return say('Google sign-in isn’t set up for this web app yet.');
   if (!window.google?.accounts) return say('Google didn’t load. Check your connection, then reload the page.');
   tokens ||= google.accounts.oauth2.initTokenClient({
     client_id: CLIENT_ID, scope: SCOPE,
     callback: async r => {
-      if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return say('Allow access to the app’s Drive folder to open your notes.');
+      asking = 0;
+      if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) { gaveUp = true; if (quietly) return; return say('Allow access to the app’s Drive folder to open your notes.'); }
       const next = new Drive(r.access_token);
       try {
         const user = await next.user();
         // a different account must never receive this one's notes
         if (S.account && S.account !== user.emailAddress) return say(`Sign in as ${S.account} to save these notes.`);
         try { localStorage.setItem(ACCOUNT, user.emailAddress); } catch { /* they choose the account again next time */ }
+        gaveUp = false;
+        if (installed && !closing) keepPass({ account: user.emailAddress, token: r.access_token, until: Date.now() + (Number(r.expires_in) || 0) * 1000 - 60_000 }).catch(() => {});
         await start(next, user.emailAddress);
-      } catch { say('Couldn’t reach Google Drive. Try again.'); }
+      } catch { if (!quietly) say('Couldn’t reach Google Drive. Try again.'); }
     },
-    error_callback: () => say('Sign-in was closed before it finished.'),
+    // a window the browser held back may open at the next touch; one the person closed isn't opened again by itself
+    error_callback: e => { asking = 0; if (e?.type !== 'popup_failed_to_open') gaveUp = true; if (!quietly) say('Sign-in was closed before it finished.'); },
   });
+  asking = Date.now();
   tokens.requestAccessToken({ prompt: S.account || remembered() ? '' : 'select_account', login_hint: S.account || remembered() || undefined });
 }
+// Google reconnects only when someone touches the screen, so the first touch anywhere does it. A touch
+// that starts typing, unlocking or following a link is left alone.
+document.addEventListener('click', e => {
+  if (!e.isTrusted || S.status !== 'signin' || !S.account || S.demo || closing || gaveUp || Date.now() - asking < 60_000 || !navigator.onLine || !window.google?.accounts) return;
+  if (!e.target.closest?.('#state,dialog.locked,input,textarea,select,a,[contenteditable=true]')) signIn(true);
+});
 export async function start(drive, who, demo = false) {
   const first = !S.account;
   Object.assign(S, { drive, account: who, demo });
@@ -283,6 +305,6 @@ addEventListener('storage', e => { if (e.key === ACCOUNT && !e.newValue && S.acc
 addEventListener('beforeunload', e => { if (unsaved() && !(installed && kept)) e.preventDefault(); });
 addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.drive && !['signin', 'newer'].includes(S.status)) sync(); });
-addEventListener('online', () => { if (!S.account) return; if (!S.drive) setStatus('signin'); else if (['failed', 'offline'].includes(S.status)) sync(); });
+addEventListener('online', () => { if (!S.account) return; gaveUp = false; if (!S.drive) { setStatus('signin'); if (installed) resume(); } else if (['failed', 'offline'].includes(S.status)) sync(); });
 addEventListener('offline', () => { if (S.account && !S.drive) setStatus('offline'); });
 setInterval(() => { if (S.drive && document.visibilityState === 'visible' && S.status === 'saved') sync(); }, 30_000);

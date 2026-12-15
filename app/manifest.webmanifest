@@ -34,5 +34,35 @@
    "sizes": "any",
    "type": "image/svg+xml"
   }
+ ],
+ "screenshots": [
+  {
+   "src": "../assets/desk.jpg",
+   "sizes": "1920x1200",
+   "type": "image/jpeg",
+   "form_factor": "wide",
+   "label": "Your desk on a computer"
+  },
+  {
+   "src": "../assets/phone-desk.jpg",
+   "sizes": "780x1600",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "Your desk on a phone"
+  },
+  {
+   "src": "../assets/phone-tools.jpg",
+   "sizes": "780x1600",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "PDF tools"
+  },
+  {
+   "src": "../assets/phone-files.jpg",
+   "sizes": "780x1600",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "Your files"
+  }
  ]
 }

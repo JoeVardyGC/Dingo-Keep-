@@ -1,15 +1,34 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dingo</title><meta name="description" content="Notes, lists, voice memos, photos and mind maps, kept in your own Google Drive."><link rel="icon" href="app/icon.svg"><link rel="stylesheet" href="style.css"></head><body>
-<img class="logo" src="app/icon.svg" alt="Dingo"><h1 hidden>Dingo</h1>
-<p>Notes, lists, voice memos, photos, mind maps and PDFs in one beautiful place. Open it in your browser or install it on your phone, sign in with Google, and everything is there.</p>
-<p><a class="open" href="app/">Open Dingo</a></p>
-<h2>Install it</h2>
-<p><strong>Android or PC (Chrome, Edge):</strong> open the app, then choose Install app from the browser menu. <strong>iPhone:</strong> open it in Safari, tap Share, then Add to Home Screen.</p>
-<h2>Why it asks to connect to Google Drive</h2>
-<p>Dingo keeps what you make in its own hidden folder in your Google Drive, so it is there on every device you sign in on. It cannot see any of your other Drive files.</p>
-<h2>About</h2>
-<p>Dingo is built on the open source app <a href="https://github.com/ArtefactApp/Artefact">Artefact</a>. It is not made or endorsed by Artefact's developers. <a href="app/licences.html">Credits and licences</a></p>
-<p><a href="privacy.html">Privacy policy</a> · Contact: <a href="https://github.com/JoeVardyGC/Dingo-Keep-/issues">ask on GitHub</a></p>
-<p>© 2026 Musah Abubakar Sadik - Joe Vardy, Techloom Ghana. <a href="https://github.com/JoeVardyGC/Dingo-Keep-">Open source</a> under the MIT licence.</p>
+<title>Dingo</title><meta name="description" content="Notes, lists, voice memos, photos, mind maps and PDFs on one desk, kept in your own Google Drive. Free and open source.">
+<meta name="theme-color" content="#a8bfe3"><meta property="og:title" content="Dingo"><meta property="og:description" content="Notes, lists, voice memos, photos and PDFs on one desk, kept in your own Google Drive."><meta property="og:image" content="https://joevardygc.github.io/Dingo-Keep-/assets/desk.jpg">
+<link rel="icon" href="app/icon.svg"><link rel="apple-touch-icon" href="app/assets/img/icon-180.png"><link rel="manifest" href="app/manifest.webmanifest"><link rel="stylesheet" href="home.css"></head><body>
+<header><img src="app/assets/img/mark.svg" alt="Dingo" width="132" height="52"><a class="plain" href="app/">Open in browser</a></header>
+<main>
+<section class="hero">
+<h1>Everything on one desk.</h1>
+<p>Dingo keeps your notes, lists, voice memos, photos and PDFs together, and saves them in your own Google Drive. Free, with no ads.</p>
+<p class="buttons"><a class="button" id="install" href="app/">Install Dingo</a></p>
+<div class="stage"><img class="wide" src="assets/desk.jpg" width="1920" height="1200" alt="Dingo on a computer: notes, a to-do list, a voice memo and PDFs as coloured cards"><img class="phone" src="assets/phone-desk.jpg" width="780" height="1600" alt="The same desk on a phone"></div>
+</section>
+<section class="cards" aria-label="What Dingo does">
+<article class="ember"><h2>Lists and notes</h2><p>Write, tick things off, record your voice or draw a mind map.</p><img loading="lazy" src="assets/phone-note.jpg" width="780" height="1600" alt="A to-do list with two things ticked"></article>
+<article class="night"><h2>PDF tools</h2><p>Fill in and sign forms, scan paper, and combine or split files.</p><img loading="lazy" src="assets/phone-tools.jpg" width="780" height="1600" alt="The tools: fill and sign, new scan, combine, split and more"></article>
+<article class="lagoon"><h2>Files</h2><p>Keep documents beside your notes, with the latest ones on top.</p><img loading="lazy" src="assets/phone-files.jpg" width="780" height="1600" alt="A list of recent PDFs"></article>
+<article class="say sage"><h2>No internet? Carry on.</h2><p>Once installed, Dingo opens and saves without a connection. When you’re back online, your changes go to your Drive as you use the app.</p></article>
+<article class="say butter"><h2>New phone, same desk</h2><p>Install Dingo, sign in with the same Google account, and everything is there.</p></article>
+<article class="say orchid"><h2>Deleted it by mistake?</h2><p>The recycle bin keeps notes and files for 30 days.</p></article>
+</section>
+<section class="words">
+<h2>Why it asks for Google Drive</h2>
+<p>Dingo keeps what you make in its own hidden folder in your Google Drive. It can’t see any of your other Drive files, and the developer never receives your notes. Read the <a href="privacy.html">privacy policy</a>.</p>
+<h2 id="how">How to install</h2>
+<dl><div><dt>Android and computer</dt><dd>Press Install Dingo. If nothing pops up, open the app in Chrome or Edge and choose Install app from the browser’s menu.</dd></div><div><dt>iPhone and iPad</dt><dd>Open the app in Safari, tap Share, then Add to Home Screen.</dd></div></dl>
+<p class="buttons"><a class="button" href="app/">Open Dingo</a></p>
+</section>
+</main>
+<footer><p>Developed by Musah Abubakar Sadik - Joe Vardy under Techloom Ghana. © 2026. <a href="https://github.com/JoeVardyGC/Dingo-Keep-">Open source</a> under the MIT licence.</p>
+<p>Built on the open source app <a href="https://github.com/ArtefactApp/Artefact">Artefact</a>, and not made or endorsed by its developers. <a href="app/licences.html">Credits and licences</a>. <a href="https://github.com/JoeVardyGC/Dingo-Keep-/issues">Ask a question</a>.</p></footer>
+<dialog id="steps" aria-labelledby="stepstitle"><h2 id="stepstitle">Install Dingo</h2><ol></ol><p class="buttons"><a class="button" href="app/">Open Dingo</a><button class="plain" type="button">Close</button></p></dialog>
+<script type="module" src="home.js"></script>
 </body></html>

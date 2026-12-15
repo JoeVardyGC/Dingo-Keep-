@@ -1,5 +1,5 @@
 // The welcome a new person sees once (ui/onboarding/Onboarding.kt), and again from Settings.
-import { candy, h, icon, pill } from './ui.js';
+import { candy, h, icon, pill, prefs, setPref } from './ui.js';
 import { collection } from './files.js';
 
 const mini = (tone, ...kids) => h('div', { className: `card t-${tone}` }, kids);
@@ -10,7 +10,18 @@ const PAGES = [
     h('div', {}, collection('Pdf', 'orchid'), mini('paper', h('h4', {}, 'Thought of the day'), h('p', { className: 'quote' }, '“Begin where you are.”')))]],
   ['Real PDF tools', 'Read, sign and', 'fill in.', 'Combine, split and sign PDFs, scan paper with your camera, read QR codes and have documents read aloud.', () => [['signature', 'lavender', 'Sign'], ['combine', 'sky', 'Combine'], ['camera', 'peach', 'Scan'], ['headphones', 'orchid', 'Listen']].map(([i, t, w]) => h('div', { className: `card tile t-${t}` }, icon(i, 72), h('h3', {}, w)))],
   ['Our promise', 'Yours, and', 'only yours.', 'Everything is kept in your own Google Drive. Sign in on a new phone or computer and it’s all there.', () => [h('ul', {}, ['No ads, ever', 'Free and open source', 'Dingo sees only its own folder in your Drive'].map(t => h('li', {}, icon('check', 18), t)))]],
+  ['Make it yours', 'Pick your', 'colours.', 'There are four more in Settings, or use a photo of your own.', () => [themes()]],
 ];
+const THEMES = [['Aurora', 'Aurora', 'Soft blue'], ['Lagoon', 'Lagoon', 'Sea green'], ['Ember', 'Ember', 'Warm sunset']];
+function themes() {
+  const box = h('div', { className: 'themes', role: 'radiogroup', ariaLabel: 'Colours' });
+  const draw = () => {
+    box.closest('dialog')?.setAttribute('data-skin', prefs.wallpaper);
+    box.replaceChildren(...THEMES.map(([v, name, about]) => h('button', { role: 'radio', ariaChecked: String(prefs.wallpaper === v), onclick: () => { setPref({ wallpaper: v }); dispatchEvent(new Event('home')); draw(); box.querySelector('[aria-checked=true]').focus(); } },
+      h('i', { data: { skin: v }, ariaHidden: 'true' }, h('u'), h('u'), h('u'), h('u')), h('b', {}, name), h('small', {}, about))));
+  };
+  draw(); return box;
+}
 let open = false;
 export function welcome() {
   if (open) return;
@@ -18,6 +29,7 @@ export function welcome() {
   const d = h('dialog', { className: 'intro', onclose: () => { open = false; d.remove(); } });
   const draw = () => {
     const [eyebrow, title, accent, body, art] = PAGES[at], last = at === PAGES.length - 1;
+    if (last) d.dataset.skin = prefs.wallpaper; else delete d.dataset.skin;
     d.replaceChildren(h('button', { className: 'skip', onclick: () => d.close() }, last ? '' : 'Skip'), h('div', { className: `art a${at}` }, art()), h('div', { className: 'say' }, h('small', {}, eyebrow), h('h2', {}, title, ' ', h('em', {}, accent)), h('p', {}, body)),
       h('div', { className: 'steps', ariaLabel: `Page ${at + 1} of ${PAGES.length}`, role: 'img' }, PAGES.map((_, i) => h('i', { className: i === at ? 'on' : '' }))), pill(last ? 'Get started' : 'Continue', () => { if (last) d.close(); else { at++; draw(); d.querySelector('.pill').focus(); } }, { tint: candy.Sky }));
   };

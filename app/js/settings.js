@@ -2,6 +2,7 @@
 import { eraseAll, keepMedia, S, signIn, signOut, STATUS, sync, unsaved } from './store.js';
 import { back as backButton, candy, count, dialog, h, icon, menu, pickFiles, prefs, presets, saveBlob, setPref, sheet, shrink, toast } from './ui.js';
 import { back, go } from './nav.js';
+import { canInstall, install } from './install.js';
 import { CREATE, SHELVES, SHORTCUTS, shelvesInOrder } from './desk.js';
 import { nameMe } from './pages.js';
 import { lockOn, setLock } from './lock.js';
@@ -11,7 +12,7 @@ import { forgetWords, knownWords } from './words.js';
 
 const REPO = 'https://github.com/JoeVardyGC/Dingo-Keep-', VERSION = '1.0';
 const SKINS = [['Aurora', 'Aurora'], ['Liquid', 'Liquid'], ['Opal', 'Opal'], ['Lagoon', 'Lagoon'], ['Ember', 'Ember'], ['Bloom', 'Bloom'], ['Meadow', 'Meadow'], ['Custom', 'Your picture']];
-const NEWS = ['Installed, it opens straight to your notes, without internet too', 'A recycle bin: what you delete can be put back for 30 days', 'Files, with your recent and starred documents', 'PDF tools: combine, split, organise, crop, compress, fill and sign, read aloud', 'Paper scanner and QR codes', 'Find in a PDF, and night mode for reading', 'App lock, and a copy of your library as a ZIP', 'A new thought of the day, every day, on your home screen'];
+const NEWS = ['Back online, your changes go to your Drive by themselves or at your first touch', 'Pick your colours when you first sign in', 'Installed, it opens straight to your notes, without internet too', 'A recycle bin: what you delete can be put back for 30 days', 'Files, with your recent and starred documents', 'PDF tools: combine, split, organise, crop, compress, fill and sign, read aloud', 'Paper scanner and QR codes', 'Find in a PDF, and night mode for reading', 'App lock, and a copy of your library as a ZIP', 'A new thought of the day, every day, on your home screen'];
 
 export function settingsScreen() {
   const root = h('div', { className: 'page settings' });
@@ -92,7 +93,7 @@ export function settingsScreen() {
         S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn) : row('cloud-upload', candy.Mint, 'Sync now', () => sync(), { value: S.status === 'saved' ? 'Saved' : STATUS[S.status] }),
         h('p', {}, 'Notes, lists, voice memos, mind maps, files, folders and their pictures are kept in a hidden folder of your Google Drive that only Dingo can read.'),
         row('file-archive', candy.Tangerine, 'Export library', exporting, { sub: 'Your notes, pictures, recordings and files as a ZIP. Locked notes are left out.' }), row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in the last 30 days' }), row('x', candy.Tomato, 'Sign out', leave), row('trash-2', candy.Tomato, 'Delete everything', erase, { sub: 'From your Google Drive and all your devices' })),
-      ...section('About', row('sparkles', candy.Sky, 'What’s new', () => sheet('What’s new', `Dingo ${VERSION}`, NEWS.map(n => h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('check', 18)), h('span', {}, n))))), row('smartphone', candy.Grape, 'Show the welcome again', () => welcome()),
+      ...section('About', row('sparkles', candy.Sky, 'What’s new', () => sheet('What’s new', `Dingo ${VERSION}`, NEWS.map(n => h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('check', 18)), h('span', {}, n))))), canInstall() && row('smartphone', candy.Sky, 'Install Dingo on this device', install), row('smartphone', candy.Grape, 'Show the welcome again', () => welcome()),
         link('message-square', candy.Tomato, 'Report a problem or ask for a feature', REPO + '/issues'), link('code-xml', candy.Grape, 'Source code', REPO), link('code-xml', candy.Tangerine, 'Artefact, the app it’s based on', 'https://github.com/ArtefactApp/Artefact'), link('scroll-text', candy.Mint, 'Credits and licences', 'licences.html'), link('lock', candy.Sky, 'Privacy policy', '../privacy.html')),
       h('p', { className: 'credits' }, 'Built with friends: Artefact by Chethan616, PdfCraft for Android by the ArtCraft Team, storytold’s PdfCraft, WordCraft, DeckCraft, GridCraft and LightCraft, Kyant0’s liquid glass, Jakub Antalik’s bots, Lucide icons, Mozilla’s PDF.js, pdf-lib, jsQR and qrcode-generator. Dingo is not made or endorsed by the Artefact team.'),
       h('p', { className: 'credits' }, `Dingo ${VERSION}. Developed by Musah Abubakar Sadik - Joe Vardy under Techloom Ghana. © 2026. Open source under the MIT licence.`)));
