@@ -64,6 +64,7 @@ function items() {
       // the phone's places for them: Recent second, Files fourth, the pictures after it, Pdf seventh
       if (rows.length) put(1, { key: 'recent', rows });
       put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); put(2, ...folders.map(fold)); if (S.lib.bin.length) out.push({ key: 'bin' });
+      if (greeting()) out.unshift({ key: 'hello' });
       return out;
     }
   }
@@ -84,7 +85,7 @@ const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
 const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
-  const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
+  const e = it.key === 'hello' ? helloCard() : it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
     : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key; if (it.n) { const m = marks(it.n); if (m) e.append(m); }
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
@@ -115,6 +116,10 @@ function noteCard(n) {
   const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 400);
   return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
 }
+/** For someone's first two days, or until they close it. */
+const greeting = () => prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5;
+const helloCard = () => open(h('article', { className: 'card hello-card t-blush' }, h('button', { className: 'shut', ariaLabel: 'Close the welcome', onclick: e => { e.stopPropagation(); setPref({ greeted: 1 }); drawCards(); } }, icon('x', 16)), mascot('flower', 'idle', 76),
+  h('p', {}, 'Welcome,'), h('h3', { className: prefs.name.split(' ').some(w => w.length > 10) ? 'longer' : prefs.name.split(' ').some(w => w.length > 7) ? 'long' : '' }, prefs.name || 'friend'), h('small', {}, prefs.name ? 'This desk is yours. Tap + to add something.' : 'Tap here to add your name.')), prefs.name ? `Welcome, ${prefs.name}` : 'Welcome. Add your name', () => dispatchEvent(new Event('nameme')));
 /** Here only while something waits in it. */
 const binCard = () => h('article', { className: 'card folder collection bincard t-peach' }, icon('trash-2', 58), h('h3', {}, 'Bin'), h('small', {}, count(S.lib.bin.length, 'thing', 'things') + ' you deleted'));
 /** The app's own thought, a new one every day. */
@@ -305,8 +310,6 @@ export function deskScreen() {
     h('div', { id: 'cards', className: 'cards' }));
   return screen;
 }
-/** "Welcome, Ama" over the desk, for someone's first two days. */
-const greeting = () => (prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5 ? `Welcome${prefs.name ? ', ' + prefs.name : ' to Dingo'}` : '');
 const chipsNow = () => [nav.shelf, ...prefs.shelvesOff, ...allLabels()].join('\n');
 /** The shelves, with the labels in use right after the first so a phone shows them too. */
 function chips() {
@@ -320,8 +323,6 @@ let drawnChips = '';
 export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
-  const hi = nav.shelf === 'All' && !nav.folder ? greeting() : '';
-  if (($('#greet')?.textContent || '') !== hi) { $('#greet')?.remove(); if (hi) $('#deskname').before(h('p', { id: 'greet', className: 'greet' }, prefs.name ? ['Welcome, ', h('em', {}, prefs.name)] : hi)); }
   if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;

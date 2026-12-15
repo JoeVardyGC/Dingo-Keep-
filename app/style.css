@@ -324,5 +324,10 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 @media (prefers-contrast: more) { :root { --soft: var(--ink); --faint: var(--ink); --line: currentColor; } }
 [data-theme=dark] .today.date { background: rgb(240 244 252 / .95); } [data-theme=dark] .today.thought { background: rgb(250 240 238 / .96); }
 [data-theme=dark] .check:not(.done) { background: rgb(0 0 0 / .14); } .settings h2 { color: var(--hero); }
-.greet { font: 400 21px/34px var(--ui); letter-spacing: -.2px; color: var(--hero); overflow-wrap: anywhere; margin: 12px 0 -12px; padding: 0 8px; } .greet em { font: italic 400 29px/34px 'DM Serif', serif; letter-spacing: -.2px; } .howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
-@media (min-width: 700px) { .desktop .greet { text-align: center; font-size: 25px; line-height: 42px; } .desktop .greet em { font-size: 37px; line-height: 42px; } }
+.howto { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; line-height: 22px; }
+.hello-card { padding: 16px 18px 18px; } .hello-card p { font: 500 16px/20px var(--ui); margin-top: 10px; } .hello-card h3 { font: italic 400 34px/38px 'DM Serif', serif; letter-spacing: -.3px; overflow-wrap: anywhere; } .hello-card small { display: block; margin-top: 8px; font-size: 13px; line-height: 18px; }
+@media (max-width: 599px) { .hello-card h3.long { font-size: clamp(18px, 6vw, 28px); line-height: 1.2; } .hello-card h3.longer { font-size: clamp(15px, 4.8vw, 20px); line-height: 1.25; } }
+.hello-card .shut { position: absolute; z-index: 1; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
+/* on a phone the D alone stands for the name */
+@media (max-width: 599px) { .top .mark { width: 60px; height: 60px; margin: -4px auto -6px 0; background: url(icon.svg) center / contain no-repeat; -webkit-mask: none; mask: none; } }
+@media (max-width: 359px) { .card.list h3 { font-size: 22px !important; line-height: 27px !important; } }
