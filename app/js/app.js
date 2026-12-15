@@ -1,7 +1,7 @@
 // The shell: which screen shows, and what is drawn again when something changes.
 import { CLIENT_ID } from './config.js';
-import { fileOf, folderOf, installed, isEmpty, locked, note, openCopy, remembered, removeNote, S, signIn, speakThrough, start, watch } from './store.js';
-import { $, applyLook, takeLook, h, menuOpen, prefs, toast } from './ui.js';
+import { fileOf, folderOf, installed, isEmpty, locked, note, openCopy, remembered, removeNote, S, signIn, speakThrough, start, tried, watch } from './store.js';
+import { $, applyLook, setPref, takeLook, h, menuOpen, prefs, toast } from './ui.js';
 import { back, go, nav, onMove, swap } from './nav.js';
 import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, openSearch, setFan } from './desk.js';
 import { growAll, noteScreen } from './editor.js';
@@ -10,7 +10,8 @@ import { photoScreen } from './photoeditor.js';
 import { nameMe, thoughtsScreen, todayScreen } from './pages.js';
 import { settingsScreen } from './settings.js';
 import { lockNow } from './lock.js';
-import { welcome } from './welcome.js';
+import { picked, welcome, welcomed } from './welcome.js';
+import { takeShared } from './shared.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { binScreen } from './bin.js';
@@ -74,11 +75,18 @@ function refresh() {
   stale = false;
   if (nav.page === 'desk') drawCards(); else layers.base?.refresh ? layers.base.refresh() : again('base');
 }
-let shown = '';
+let shown = '', chosen = [];
+/** The look kept with the notes, then whatever was picked on the way in. */
+async function settle() {
+  await takeLook();
+  await new Promise(r => setTimeout(r)); // once signing in has seen that all is saved, and laid out a new person's first cards
+  const p = S.status === 'saved' && picked();
+  if (p) { chosen = Object.keys(p); setPref(p); }
+}
 watch(what => {
-  if (what === 'remote') takeLook();
-  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); draw(); lockNow(); return; }
-  if (what === 'new') { if (!document.querySelector('dialog.locked')) welcome(); return; }
+  if (what === 'remote') settle();
+  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); return; }
+  if (what === 'new') { for (const step of chosen) tried(step); return; }
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();
   if (nav.file && !fileOf(nav.file)) { if (what === 'remote') { toast('This file was deleted on another device.'); back(); } return; }
@@ -120,5 +128,5 @@ document.fonts.load('500 15px Outfit').then(() => dispatchEvent(new Event('fonts
 const loadGoogle = () => { if (CLIENT_ID && !window.google?.accounts) document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true })); };
 loadGoogle(); addEventListener('online', loadGoogle);
 // the installed app goes straight to its own copy of the notes
-if (!(installed && remembered() && await openCopy()) && !S.account) hello();
+if (!(installed && remembered() && await openCopy()) && !S.account) { hello(); if (!welcomed()) welcome(true); }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');

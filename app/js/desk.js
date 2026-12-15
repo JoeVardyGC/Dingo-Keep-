@@ -50,10 +50,10 @@ function items() {
     default: {
       const out = all.filter(n => !n.folder).map(of), pics = pictures();
       const put = (at, ...x) => out.splice(Math.min(at, out.length), 0, ...x), rows = recent();
-      if (!all.length && !folders.length && !rows.length && !prefs.thought) return [];
+      if (!all.length && !folders.length && !rows.length && !prefs.thought && !S.lib.bin.length) return [];
       // the phone's places for them: Recent second, Files fourth, the pictures after it, Pdf seventh
       if (rows.length) put(1, { key: 'recent', rows });
-      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); put(2, ...folders.map(fold));
+      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); put(2, ...folders.map(fold)); if (S.lib.bin.length) out.push({ key: 'bin' });
       return out;
     }
   }
@@ -75,7 +75,7 @@ const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
   const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? open(docCard(it.d, toneOf(it.d.id)), it.d.name, () => openIt(it.d)) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
-    : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
+    : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key;
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
   return e;
@@ -104,8 +104,10 @@ function noteCard(n) {
   const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 400);
   return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
 }
+/** Here only while something waits in it. */
+const binCard = () => h('article', { className: 'card folder collection bincard t-peach' }, icon('trash-2', 58), h('h3', {}, 'Bin'), h('small', {}, count(S.lib.bin.length, 'thing', 'things') + ' you deleted'));
 /** The app's own thought, a new one every day. */
-function thoughtOfDay() { return h('article', { className: 'card note t-paper daily' }, h('h3', {}, 'Thought of the day'), h('p', {}, `“${thoughtFor()[0]}”`), h('time', {}, shortDate(Date.now()))); }
+function thoughtOfDay() { const [quote, more] = thoughtFor(); return h('article', { className: 'card note t-paper daily' }, h('h3', {}, 'Thought of the day'), h('p', {}, `“${quote}”`), h('p', { className: 'under' }, more.replaceAll('**', '')), h('time', {}, shortDate(Date.now()))); }
 const TEXTURE = [0.94, 1, 0.9, 1, 0.96, 1, 0.92];
 export function voiceCard(n) {
   const w = n.wave?.length ? n.wave : [0.5], bars = Array.from({ length: 15 }, (_, i) => {

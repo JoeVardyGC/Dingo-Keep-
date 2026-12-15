@@ -296,7 +296,7 @@ export async function signOut() {
   // the next person on this device starts with nothing of theirs
   if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
   S.dirty = S.sending = false;
-  try { await wipe(); } catch { /* nothing was kept */ }
+  try { await wipe(); await caches.delete('shared-dingo'); } catch { /* nothing was kept */ }
   location.reload();
 }
 // signed out in another window: this one has nothing to show either

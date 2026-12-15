@@ -16,6 +16,10 @@ const blobs = `<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop st
 <path fill="url(#a)" opacity=".92" d="M96 92C176 18 330 14 396 92C452 160 418 262 318 270C236 276 190 330 112 296C34 260 28 156 96 92Z"/>
 <path fill="url(#b)" opacity=".86" d="M404 168C486 186 526 290 472 380C424 460 300 470 236 418C176 368 200 300 262 262C318 226 344 154 404 168Z"/>
 <path fill="url(#c)" opacity=".8" d="M74 224C150 168 262 214 338 232C424 252 440 340 366 396C286 456 142 470 72 402C16 346 12 270 74 224Z"/>`;
-const icon = full => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${full ? `<rect width="512" height="512" fill="#ff8a4a"/><g transform="translate(-118 -118) scale(1.46)">${blobs}</g><g transform="translate(52 170) scale(.81)">${strokes(27, '#fff')}</g>` : `${blobs}<g transform="translate(34 162) scale(.88)">${strokes(25, '#fff')}</g>`}</svg>\n`;
-writeFileSync(out('icon.svg'), icon(false));
-if (process.argv[2]) writeFileSync(process.argv[2], icon(true)); // the square one, for the PNGs
+// small, the whole word can't be read: the icon wears its D. Nothing is behind the shapes, except where a phone
+// insists on filling its own shape (maskable) or paints see-through parts black (iPhone)
+const letter = `<g fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" transform="translate(256 258) scale(2.05) skewX(-14) translate(-92 -82)">${word.slice(0, 2).map(d => `<path d="${d}"/>`).join('')}</g>`;
+const icon = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${size ? `<rect width="512" height="512" fill="#fff"/><g transform="translate(${256 - 256 * size} ${256 - 256 * size}) scale(${size})">${blobs}${letter}</g>` : blobs + letter}</svg>\n`;
+writeFileSync(out('icon.svg'), icon(0));
+// for the PNGs: node tools/logo.mjs <folder>, then draw plain.svg at 192 and 512, mask.svg at 512 and apple.svg at 180
+if (process.argv[2]) for (const [name, size] of [['plain', 0], ['mask', .7], ['apple', .84]]) writeFileSync(`${process.argv[2]}/${name}.svg`, icon(size));
