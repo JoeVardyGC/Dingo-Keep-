@@ -21,7 +21,7 @@ export function todayScreen() {
   const todo = S.lib.notes.filter(n => n.kind === 'List' && !locked(n)).sort((a, b) => a.updated - b.updated).flatMap(n => (n.items || []).filter(i => !i.done && i.text.trim()));
   const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Desk', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
   const toDesk = shelf => () => go({ page: 'desk', folder: '', shelf });
-  return h('div', { className: 'page mock' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
+  return h('div', { className: 'page mock dayview' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
     set(prefs.name || 'Your name', 178, 15, { tag: 'button', className: 'who', css: `font-weight:300;text-transform:uppercase;letter-spacing:.01em;${prefs.name ? '' : 'opacity:.55;'}`, onclick: nameMe }),
     h('div', { className: 'hello' }, fade(55, (c, css) => set(hello, 264, 73, { line: 90, className: c, css: css + 'font-weight:500;padding:0 ' + u(20) + ';', ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today thought', onclick: () => go({ page: 'thoughts' }) }, set('Thought of the day', 42, 13.4, { x: 17, css: 'font-weight:500;color:#3B6593;' }), set(shortDate(now), 66, 10, { x: 17, css: 'color:#9D9591;' }),

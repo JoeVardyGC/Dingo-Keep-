@@ -292,3 +292,14 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .bincard > .icon, .bincard > svg { position: absolute; top: 16px; right: 16px; color: var(--ac); opacity: .55; rotate: 8deg; } .daily .under { font-style: normal; font-size: 13.5px; line-height: 19px; opacity: .8; -webkit-line-clamp: 3; }
 .daily p { padding-right: 3px; }
 .arriving > #screen { animation: arrive .55s var(--ease) both; } @keyframes arrive { from { opacity: 0; scale: 1.04; } }
+
+/* ---- the D on the way in ---- */
+.emblem { width: min(200px, 48vw); height: auto; aspect-ratio: 1; filter: drop-shadow(0 18px 34px rgb(70 20 90 / .28)); } .welcome .emblem { width: min(170px, 42vw); margin-bottom: -6px; } .welcome h1 { font: 600 34px/40px var(--ui); letter-spacing: -.8px; }
+
+/* ---- Today and Thought of the day on more room: across the screen, not down it ---- */
+@media (min-width: 760px) {
+  .mock { --wide: clamp(.74px, min(100vw / 1000, 100dvh / 740), 1.7px); --k: var(--wide); } .mock .top { width: 100%; max-width: 1560px; padding-inline: 24px; } .mock .canvas { width: calc(var(--k) * 1000); }
+  .dayview .canvas { height: calc(var(--k) * 740); margin-top: max(var(--k) * -74, 50dvh - var(--k) * 414); } .today { --k: calc(var(--wide) * 1.26); }
+  .thought { left: calc(var(--wide) * 62); top: calc(var(--wide) * 352); } .latest { left: calc(var(--wide) * 360); top: calc(var(--wide) * 322); } .date { left: calc(var(--wide) * 666); top: calc(var(--wide) * 372); rotate: 4deg; }
+  .hero .at { padding-bottom: calc(var(--k) * 16) !important; }   .thoughts { --wide: clamp(.74px, min(100vw / 1000, 100dvh / 860), 1.5px); } .thoughts .chips { top: calc(var(--k) * 276); } .thoughts .canvas { min-height: 0; padding-top: calc(var(--k) * 312); margin-top: calc(var(--k) * -50); } .deck { width: calc(var(--k) * 640); }
+}

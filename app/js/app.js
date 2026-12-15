@@ -117,7 +117,7 @@ addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 't
 
 // ---- opening -----------------------------------------------------------------------------------
 document.body.classList.add('welcoming');
-const hello = () => $('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('h1', {}, h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' })),
+const hello = () => $('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('img', { className: 'emblem', src: 'icon.svg', alt: '' }), h('h1', {}, remembered() ? 'Welcome back to Dingo' : 'Sign in to Dingo'),
   h('p', {}, 'Notes, lists, voice memos, photos and PDFs in one beautiful place, kept in your own Google Drive.'),
   h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google'), canInstall() && h('button', { className: 'pill glass', onclick: install }, 'Install Dingo')),
   h('p', { className: 'small' }, 'The app can only open its own folder in your Drive. ', h('a', { href: '../privacy.html' }, 'Privacy policy')))));
