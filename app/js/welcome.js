@@ -5,7 +5,7 @@ import { collection } from './files.js';
 
 const mini = (tone, ...kids) => h('div', { className: `card t-${tone}` }, kids);
 const PAGES = [
-  ['Welcome to', 'Hello,', 'Dingo.', 'Your notes, lists, voice memos, photos and PDFs in one beautiful place.', () => [h('img', { className: 'emblem', src: 'icon.svg', alt: '' })]],
+  ['Welcome to', 'Hello,', 'Dingo.', 'Your notes, lists, voice memos, photos and PDFs in one beautiful place.', () => [h('img', { className: 'emblem whole-name', src: 'assets/img/hello.svg', alt: '' })]],
   ['One desk', 'Everything you make,', 'together.', 'PDFs, notes, to-do lists, photos and voice notes live side by side, each on its own card.', () => [
     h('div', {}, mini('sage', h('h3', { className: 'dotty' }, 'To-Do'), h('p', { className: 'check done' }, h('i', {}, icon('check', 14)), h('span', {}, 'Vegetables')), h('p', { className: 'check' }, h('i'), h('span', {}, 'Fruits'))), collection('Files', 'butter')),
     h('div', {}, collection('Pdf', 'orchid'), mini('paper', h('h4', {}, 'Thought of the day'), h('p', { className: 'quote' }, '“Begin where you are.”')))]],
