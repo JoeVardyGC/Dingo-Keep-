@@ -319,7 +319,6 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 @media (max-width: 599px) { .top .mark { width: 50px; height: 45px; margin-right: auto; -webkit-mask-image: url(assets/img/d.svg); mask-image: url(assets/img/d.svg); } }
 @media (max-width: 379px) { .card.list h3 { font-size: 22px !important; line-height: 27px !important; } }
 /* ---- Artefact's theme on every wallpaper: its thick white title, its room at the top, its card colours ---- */
-.title.all { font-family: Bricolage, sans-serif; font-weight: 800; letter-spacing: -1.2px; } [data-system-font] .title.all { font-family: var(--ui); }
 :root:not([data-theme=dark], [data-clean]) :is(.desktop .title, .desktop .top .mark) { --hero: #fff; --heroshade: 0 1px 2px rgb(40 58 104 / .3), 0 2px 20px rgb(48 70 118 / .42); }
 :root:not([data-theme=dark], [data-clean]) .desktop .top .mark { filter: drop-shadow(0 1px 5px rgb(48 70 118 / .4)); }
 :root:not([data-theme=dark]) .recent .photochip { color: #13304f; background: rgb(255 255 255 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .8); }
