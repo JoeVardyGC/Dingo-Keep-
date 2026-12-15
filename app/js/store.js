@@ -4,7 +4,7 @@ import { Drive } from './drive.js';
 import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
 import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, tidyText, wipe } from './device.js';
 import { readMap } from './mind.js';
-import { starter } from './starter.js';
+import { helloSound, oldChime, spoken, starter } from './starter.js';
 
 export { installed, KEPT_DAYS };
 export const S = { lib: emptyLibrary(), drive: null, account: null, demo: false, status: 'saved', dirty: false, sending: false };
@@ -270,13 +270,17 @@ export async function start(drive, who, demo = false) {
   Object.assign(S, { drive, account: who, demo });
   if (first) { S.status = 'loading'; tell('open'); } else setStatus('saving');
   await sync();
+  if (first && S.status === 'saved' && oldChime(note('start-voice'))) {
+    const sound = await helloSound();
+    if (sound && oldChime(note('start-voice'))) { const fresh = spoken(keepMedia, sound); set({ notes: S.lib.notes.map(n => (n.id === 'start-voice' ? { ...n, ...fresh, updated: after(n.updated) } : n)) }); touched(); tell('remote'); }
+  }
   // whoever deleted the first cards doesn't get them back
   if (!first || S.status !== 'saved' || S.lib.deletedNotes['start-list']) return;
   const held = note('start-list'), old = note('start-note'), bare = !S.lib.notes.length && !S.lib.files.length;
   if (held && !held.items.some(i => i.id === '1')) return;
-  const guide = !bare || S.lib.deletedFiles['start-pdf'] ? null : await fetch('assets/welcome.pdf').then(r => (r.ok ? r.blob() : null)).catch(() => null), now = Date.now();
+  const guide = !bare || S.lib.deletedFiles['start-pdf'] ? null : await fetch('assets/welcome.pdf').then(r => (r.ok ? r.blob() : null)).catch(() => null), sound = bare ? await helloSound() : null, now = Date.now();
   // someone with notes already gets only the list; the first version's list and note give way to these, unless they've been written in
-  const cards = starter(keepMedia).filter(n => n.id === 'start-list' || (bare && !S.lib.deletedNotes[n.id]));
+  const cards = starter(keepMedia, sound).filter(n => n.id === 'start-list' || (bare && !S.lib.deletedNotes[n.id]));
   set({ notes: [...cards.map(n => (held && n.id === 'start-list' ? { ...n, updated: after(held.updated), folder: held.folder, moved: held.moved } : n)), ...S.lib.notes.filter(n => n.id !== 'start-list' && !(n === old && n.updated <= n.created))],
     ...(old && old.updated <= old.created ? { deletedNotes: { ...S.lib.deletedNotes, 'start-note': after(old.updated) } } : {}) });
   if (guide) set({ files: [{ id: 'start-pdf', name: 'Welcome to Dingo.pdf', media: keepMedia(guide, 'pdf'), size: guide.size, starred: false, folder: '', created: now, updated: now, opened: now }, ...S.lib.files] });

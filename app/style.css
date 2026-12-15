@@ -329,3 +329,14 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 :root[data-page=desk][data-wallpaper=Liquid]:not([data-theme=dark], [data-clean]) #wall { background: linear-gradient(rgb(170 190 230 / .62), rgb(196 211 240 / .54) 40%), url(assets/img/wallpaper_liquid_light.jpg) center / cover; }
 :root[data-page=desk][data-wallpaper=Custom]:not([data-theme=dark], [data-clean]) #wall { background: linear-gradient(rgb(122 146 194 / .62), rgb(179 197 232 / .5) 38%), var(--picture) center / cover, var(--desk); }
 :root:is([data-wallpaper=Custom], [data-wallpaper=Liquid]):not([data-theme=dark], [data-clean]) .chips .chip:not(.on) { background: rgb(255 255 255 / .56); }
+/* ---- an open PDF: its tools along the bottom, and pinching that only touches the pages ---- */
+.pinches, .pinches * { touch-action: pan-x pan-y; } .whole { width: calc(min(var(--own, 100vw), 100vw - 24px) * var(--zoom)); max-width: none; }
+.filetabs { position: fixed; z-index: 6; left: 50%; translate: -50% 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr); width: min(440px, calc(100vw - 24px)); height: 66px; padding: 5px; border-radius: 33px; background: var(--frost); box-shadow: 0 6px 24px rgb(10 20 50 / .18); }
+.filetabs button { display: grid; align-content: center; justify-items: center; gap: 3px; min-width: 0; border-radius: 28px; font: 500 12px/15px var(--ui); white-space: nowrap; color: var(--ink); transition: background .2s, scale .3s var(--spring); } .filetabs button:active { scale: .94; } .filetabs button:hover { background: var(--line); }
+.tabbed .readbar { bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 6; } .tabbed .pages { padding-bottom: 170px; }
+/* ---- the lock: Dingo's name on the desk's wallpaper ---- */
+.locked { gap: 30px !important; overflow: auto; } .locked .mark { width: min(230px, 62vw); height: 92px; margin: 0; }
+:root:not([data-theme=dark], [data-clean]) .locked .mark { --hero: #fff; filter: drop-shadow(0 2px 8px rgb(48 70 118 / .42)); }
+.lockcard { display: grid; justify-items: center; gap: 12px; width: min(360px, calc(100vw - 48px)); padding: 28px 24px 20px; border-radius: 34px; color: var(--ink); background: color-mix(in srgb, var(--panel) 62%, transparent); } .lockcard h2 { font: 700 25px/31px var(--ui); letter-spacing: -.4px; overflow-wrap: anywhere; max-width: 100%; } .lockcard p { color: var(--soft); line-height: 21px; }
+.keyhole { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); box-shadow: inset 0 0 0 1px var(--rim); } .lockcard .pill { width: 100%; height: 52px; border-radius: 26px; margin-top: 6px; --on: #1c2433; --deep: 100%; } .lockcard .textbutton { min-height: 44px; padding: 0 16px; color: var(--soft); }
+.locked:focus { outline: 0; }
