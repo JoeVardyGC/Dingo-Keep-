@@ -280,7 +280,7 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .arriving > #screen { animation: arrive .55s var(--ease) both; } @keyframes arrive { from { opacity: 0; scale: 1.04; } }
 
 /* ---- the D on the way in ---- */
-.emblem { width: min(200px, 48vw); height: auto; aspect-ratio: 1; filter: drop-shadow(0 18px 34px rgb(70 20 90 / .28)); } .welcome .emblem { width: min(170px, 42vw); margin-bottom: -6px; } .welcome h1 { font: 600 34px/40px var(--ui); letter-spacing: -.8px; }
+.emblem { width: min(140px, 36vw); height: auto; aspect-ratio: 1; filter: drop-shadow(0 18px 34px rgb(70 20 90 / .28)); } .welcome .emblem { width: 92px; margin-bottom: 0; } .welcome h1 { font: 600 34px/40px var(--ui); letter-spacing: -.8px; }
 
 /* ---- Today and Thought of the day on more room: across the screen, not down it ---- */
 @media (min-width: 760px) {
