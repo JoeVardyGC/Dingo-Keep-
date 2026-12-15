@@ -27,6 +27,11 @@ export const readMedia = name => tx(['media'], 'readonly', (t, done) => { const 
 export const mediaHeld = () => tx(['media'], 'readonly', (t, done) => { const r = t.objectStore('media').getAllKeys(); r.onsuccess = () => done(r.result); });
 export const freshMedia = () => tx(['media'], 'readonly', (t, done) => { const out = []; done(out); const r = t.objectStore('media').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; if (c.value.fresh) out.push([c.key, c.value.blob]); c.continue(); }; });
 export const dropMedia = names => tx(['media'], 'readwrite', t => { for (const n of names) t.objectStore('media').delete(n); });
+/** The words in a PDF, page by page, so it's read only once. */
+export const keepText = (name, pages) => tx(['kv'], 'readwrite', t => { t.objectStore('kv').put(pages, 'text:' + name); });
+export const readText = name => tx(['kv'], 'readonly', (t, done) => { const r = t.objectStore('kv').get('text:' + name); r.onsuccess = () => done(r.result); });
+/** Lets go of the words of files that are no more. */
+export const tidyText = names => tx(['kv'], 'readwrite', t => { const kv = t.objectStore('kv'), r = kv.getAllKeys(); r.onsuccess = () => { for (const k of r.result) if (k.startsWith('text:') && !names.has(k.slice(5))) kv.delete(k); }; });
 /** Google's pass for this folder, good for an hour: reopening the app within it needs no sign-in. */
 export const keepPass = pass => tx(['kv'], 'readwrite', t => { pass ? t.objectStore('kv').put(pass, 'pass') : t.objectStore('kv').delete('pass'); });
 export const readPass = () => tx(['kv'], 'readonly', (t, done) => { const r = t.objectStore('kv').get('pass'); r.onsuccess = () => done(r.result); });

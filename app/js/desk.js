@@ -5,6 +5,7 @@ import { back, go, nav, swap } from './nav.js';
 import { mapPicture, readMap } from './mind.js';
 import { importSound, play, playing, recording, startRecording } from './recorder.js';
 import { thoughtFor } from './thoughts.js';
+import { lookInside, progress, within } from './inside.js';
 import { mascot } from './mascot.js';
 import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCard } from './files.js';
 import { photosToPdf } from './tools.js';
@@ -38,7 +39,7 @@ const sorted = list => [...list].sort((a, b) => (Number(!!b.pinned) - Number(!!a
 function items() {
   const { notes, folders } = S.lib, all = sorted(notes), of = n => ({ key: 'n:' + n.id, n }), fold = f => ({ key: 'f:' + f.id, f }), doc = d => ({ key: 'd:' + d.id, d });
   const q = find.trim().toLowerCase();
-  if (q) return all.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text)].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q)).map(doc));
+  if (q) return all.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text)].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q) || within(f, q)).map(doc));
   if (nav.folder) return all.filter(n => n.folder === nav.folder).map(of).concat(recent().filter(f => f.folder === nav.folder).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(doc));
   switch (nav.shelf) {
     case 'Notes': return all.filter(n => n.kind === 'Text' || n.kind === 'Map').map(of);
@@ -74,12 +75,13 @@ const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
 const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
-  const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? open(docCard(it.d, toneOf(it.d.id)), it.d.name, () => openIt(it.d)) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
+  const e = it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
     : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key;
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
   return e;
 }
+function docFound(d) { const w = find && within(d, find); return open(docCard(d, toneOf(d.id), w), d.name + (w ? `, page ${w.page}` : ''), () => openIt(d, w ? find.trim() : '')); }
 const open = (e, label, act) => {
   Object.assign(e, { tabIndex: 0, ariaLabel: label }); e.setAttribute('role', 'button');
   e.addEventListener('click', () => { if (!dragged) act(); });
@@ -268,14 +270,22 @@ const places = () => [
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
 export function openSearch() {
   if (nav.page !== 'desk' || $('#find')) return $('#find input')?.focus();
-  const i = h('input', { type: 'search', value: find, placeholder: 'Search', ariaLabel: 'Search notes and files', oninput: e => { find = e.target.value; drawCards(); }, onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } } });
-  const shut = () => { find = ''; $('#find').remove(); drawCards(); };
-  $('.desktop .title').after(h('div', { id: 'find', className: 'glass' }, icon('search', 18), i, h('button', { ariaLabel: 'Close search', onclick: shut }, icon('x', 18))));
+  const i = h('input', { type: 'search', value: find, placeholder: 'Search notes, files and inside PDFs', ariaLabel: 'Search notes and files', oninput: e => { find = e.target.value; lookInside(find, pdfs); drawCards(); sayLook(); }, onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } } });
+  const shut = () => { find = ''; lookInside('', pdfs); $('#find').remove(); $('.desktop .lookline')?.remove(); drawCards(); };
+  $('.desktop .title').after(h('div', { id: 'find', className: 'glass' }, icon('search', 18), i, h('button', { ariaLabel: 'Close search', onclick: shut }, icon('x', 18))), h('p', { className: 'lookline', role: 'status' }));
   i.focus();
 }
+const sayLook = () => { const p = $('.desktop .lookline'); if (p) p.textContent = progress(); };
+// cards are laid again only when another PDF turns out to have the words
+addEventListener('inside', () => {
+  if (!find || nav.page !== 'desk') return;
+  sayLook();
+  if (items().map(x => x.key).join() !== cards.map(c => c.dataset.key).join() || !cards.length) drawCards();
+});
 /** Builds the desk, or a folder's page. */
 export function deskScreen() {
   const f = nav.folder && folderOf(nav.folder), shelf = nav.shelf;
+  if (find) lookInside('', pdfs);
   find = '';
   const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 40, 20);
   const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
@@ -299,6 +309,7 @@ export function drawCards(rise) {
 }
 function nothing() {
   if (S.status === 'loading') return h('div', { className: 'empty' }, h('p', {}, STATUS.loading));
+  if (find && /^Looking/.test(progress())) return h('div', { className: 'empty' }, h('h2', {}, 'Looking…'), h('p', {}, 'Going through the words in your PDFs.'));
   if (find) return h('div', { className: 'empty' }, h('h2', {}, 'Nothing found'), h('p', {}, `Nothing here has “${find}” in it.`));
   const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf];
   return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));

@@ -3,6 +3,7 @@ import { addFile, addFolder, blobOf, changeFile, fileOf, removeFile, S, url, why
 import { askText, candy, circle, count, dialog, glyph, h, icon, menu, pickFiles, pill, saveBlob, sheet, toast } from './ui.js';
 import { back, go, nav } from './nav.js';
 import { drawPage, openPdf, toJpeg } from './pdf.js';
+import { lookInside, progress, within } from './inside.js';
 
 export const OPENS = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,application/pdf,image/*,text/plain';
 const ext = f => (f.name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
@@ -50,10 +51,13 @@ export function recentCard(rows, chip) {
   return h('article', { className: 'card stack recent' }, h('div', { className: 'behind t-blush' }), h('div', { className: 'front t-sky' }, h('header', {}, h('b', {}, 'Recent'), h('small', {}, when(last(rows[0])))),
     h('div', { className: 'spread' }, rows.slice(0, 3).map(f => paper(f)).reverse()), h('footer', {}, rows.length > 1 && chip('+' + (rows.length - 1), '', all), chip(label, name, all))));
 }
-export const docCard = (f, tone) => h('article', { className: `card doc t-${tone}` }, h('div', {}, paper(f), f.starred && h('span', { className: 'starred' }, icon('star', 14))), h('h3', {}, bare(f)), h('small', {}, when(last(f))));
+/** The page the words are on, and what's around them there. */
+const foundAt = w => h('small', { className: 'wordhit' }, h('b', {}, `Page ${w.page}: `), w.before, h('mark', {}, w.match), w.after);
+export const docCard = (f, tone, w) => h('article', { className: `card doc t-${tone}` }, h('div', {}, paper(f), f.starred && h('span', { className: 'starred' }, icon('star', 14))), h('h3', {}, bare(f)), w ? foundAt(w) : h('small', {}, when(last(f))));
 
 // ---- doing things with a file -------------------------------------------------------------------
-export const openIt = f => go({ file: f.id });
+/** [words]: what was searched for, shown where it is. */
+export const openIt = (f, words = '') => go({ file: f.id, find: words ? { id: f.id, words } : null });
 /** Files from this device, kept in the person's Drive. Returns what was kept. */
 export async function bring(accept = OPENS, many = true) {
   const kept = [];
@@ -106,19 +110,19 @@ export function filesScreen() {
   const body = h('div', {}), head = h('div', {}), root = h('div', { className: 'page desktop files' }, head, body);
   const rows = () => {
     const q = look.find.trim().toLowerCase();
-    const r = recent().filter(f => (q ? f.name.toLowerCase().includes(q) : !look.tab || f.starred) && (!look.kind || kindOf(f) === look.kind));
+    const r = recent().filter(f => (q ? f.name.toLowerCase().includes(q) || within(f, q) : !look.tab || f.starred) && (!look.kind || kindOf(f) === look.kind));
     if (look.byName) r.sort((a, b) => a.name.localeCompare(b.name));
     return look.flip ? r.reverse() : r;
   };
   const flip = id => { if (!chosen.delete(id)) chosen.add(id); draw(); };
-  const row = f => h('div', { className: 'filerow' + (chosen.has(f.id) ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); fileMenu(f.id, { x: e.clientX, y: e.clientY }); } },
+  const row = f => { const w = look.find && kindOf(f) === 'pdf' && within(f, look.find); return h('div', { className: 'filerow' + (chosen.has(f.id) ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); fileMenu(f.id, { x: e.clientX, y: e.clientY }); } },
     h('button', { className: 'pickfile', role: 'checkbox', ariaChecked: String(chosen.has(f.id)), ariaLabel: 'Select ' + f.name, onclick: () => flip(f.id) }, paper(f), h('i', {}, icon('check', 16))),
-    h('button', { className: 'open', onclick: () => (chosen.size ? flip(f.id) : openIt(f)) }, h('b', {}, bare(f)), h('small', {}, `${when(last(f))}, ${size(f.size)}`)), f.starred && icon('star', 16),
-    h('button', { className: 'more', ariaLabel: 'Options for ' + f.name, onclick: e => fileMenu(f.id, e.currentTarget) }, icon('ellipsis', 20)));
+    h('button', { className: 'open', onclick: () => (chosen.size ? flip(f.id) : openIt(f, w ? look.find.trim() : '')) }, h('b', {}, bare(f)), w ? foundAt(w) : h('small', {}, `${when(last(f))}, ${size(f.size)}`)), f.starred && icon('star', 16),
+    h('button', { className: 'more', ariaLabel: 'Options for ' + f.name, onclick: e => fileMenu(f.id, e.currentTarget) }, icon('ellipsis', 20))); };
   const list = () => {
     const r = rows();
     if (!r.length) {
-      const [t, p] = look.find ? ['No results', 'Try another name.'] : look.kind ? [`No ${KIND[look.kind][0]} here`, 'Choose All files from the menu at the top.'] : NONE[look.tab];
+      const [t, p] = look.find ? (/^Looking/.test(progress()) ? ['Looking…', 'Going through the words in your PDFs.'] : ['No results', 'Try another word.']) : look.kind ? [`No ${KIND[look.kind][0]} here`, 'Choose All files from the menu at the top.'] : NONE[look.tab];
       return [h('div', { className: 'empty' }, h('h2', {}, t), h('p', {}, p), !look.find && !look.kind && !look.tab && pill('Open file', openFile, { tint: candy.Tomato }))];
     }
     const groups = new Map(), one = look.byName || look.find;
@@ -127,7 +131,8 @@ export function filesScreen() {
   };
   const place = (name, colour, label, act) => h('button', { className: 'row', onclick: act }, h('i', { style: `--c:${colour}` }, icon(name, 19)), h('span', {}, label), icon('chevron-right', 18));
   const places = () => h('section', {}, h('h2', {}, 'Places'), h('div', { className: 'panel' }, place('smartphone', candy.Sky, 'On this device', openFile), place('images', candy.Tangerine, 'Photos to PDF', () => dispatchEvent(new CustomEvent('runtool', { detail: 'photos' }))), place('file-scan', candy.Tomato, 'New scan', () => go({ tool: { name: 'scan' } }))));
-  const drawBody = () => body.replaceChildren(...list(), ...(look.find ? [] : [places()]));
+  const said = h('p', { className: 'lookline', role: 'status' });
+  const drawBody = () => { said.textContent = look.find ? progress() : ''; body.replaceChildren(...(said.textContent ? [said] : []), ...list(), ...(look.find ? [] : [places()])); };
   const draw = () => {
     for (const id of chosen) if (!fileOf(id)) chosen.delete(id);
     const set = fields => () => { Object.assign(look, fields); draw(); };
@@ -139,11 +144,13 @@ export function filesScreen() {
     head.replaceChildren(chosen.size ? h('header', { className: 'top picked' }, circle('x', 'Clear selection', clear), h('b', {}, `${chosen.size} selected`),
       joinable && circle('combine', 'Combine', () => { chosen.clear(); go({ tool: { name: 'combine', ids: picked.map(f => f.id) } }); }), circle('file-down', 'Download', () => { picked.forEach(download); clear(); }), circle('trash-2', 'Delete', bin))
       : h('header', { className: 'top' }, circle('chevron-left', 'Back', back, 40, 22), more),
-    h('h1', { className: 'title pdfs' }, 'Files'), h('div', { className: 'glass seek' }, icon('search', 20), h('input', { type: 'search', placeholder: 'Search your files', ariaLabel: 'Search your files', value: look.find, oninput: e => { look.find = e.target.value; drawBody(); } })),
+    h('h1', { className: 'title pdfs' }, 'Files'), h('div', { className: 'glass seek' }, icon('search', 20), h('input', { type: 'search', placeholder: 'Search names and inside PDFs', ariaLabel: 'Search your files', value: look.find, oninput: e => { look.find = e.target.value; lookInside(look.find, pdfs); drawBody(); } })),
     h('div', { className: 'tabs glass' }, ['Recent', 'Starred'].map((t, i) => h('button', { ariaPressed: String(look.tab === i), onclick: set({ tab: i }) }, t))));
     drawBody();
   };
   look.find = ''; chosen.clear();
+  const more1 = () => { if (look.find) drawBody(); };
+  addEventListener('inside', more1); root.quit = () => { removeEventListener('inside', more1); lookInside('', pdfs); };
   root.refresh = () => { if (document.activeElement?.closest('.seek')) drawBody(); else draw(); };
   draw();
   return root;

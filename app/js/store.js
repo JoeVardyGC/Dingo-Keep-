@@ -2,7 +2,7 @@
 import { CLIENT_ID, SCOPE } from './config.js';
 import { Drive } from './drive.js';
 import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
-import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, wipe } from './device.js';
+import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, tidyText, wipe } from './device.js';
 import { readMap } from './mind.js';
 import { starter } from './starter.js';
 
@@ -150,6 +150,7 @@ async function fill() {
     const here = new Set(await mediaHeld()), all = mediaNames(S.lib), want = [...mediaNames({ ...S.lib, bin: [] })].filter(n => !here.has(n) && !media.has(n) && !tooBig.has(n));
     const spare = [...here].filter(n => !all.has(n) && !media.has(n));
     if (spare.length) await dropMedia(spare);
+    await tidyText(all);
     if (!want.length || navigator.connection?.saveData) return;
     const { drive } = S, held = new Map((await drive.list()).map(f => [f.name, f]));
     let room = 300e6 - [...here].reduce((s, n) => s + Number(held.get(MEDIA + n)?.size || 0), 0);
@@ -196,17 +197,22 @@ function setStatus(s) { if (S.status !== s) { S.status = s; tell('status'); } }
 export function mend() { if (S.status === 'signin' || (!S.drive && navigator.onLine)) signIn(); else if (!S.drive) say('You’re offline. Your changes are saved on this device and will sync when you’re back online.'); else if (S.status === 'newer') location.reload(); else sync(); }
 
 const TYPES = { wav: 'audio/wav', m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac', mp4: 'audio/mp4', png: 'image/png', webp: 'image/webp', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', pdf: 'application/pdf' };
+/** A file's bytes: from this device if they're here, else from Drive. */
+export async function bytes(name) {
+  let blob = media.get(name) || (installed && await readMedia(name).catch(() => null));
+  if (!blob) {
+    if (!S.drive) throw new Error('offline');
+    const f = (await S.drive.list()).find(x => x.name === MEDIA + name);
+    if (!f) throw new Error('missing');
+    blob = await S.drive.blob(f.id);
+    if (installed && !closing && blob.size < 50e6) putMedia(name, blob, false).catch(() => {});
+  }
+  return blob;
+}
 /** A picture or recording, fetched from Drive once. */
 export function url(name) {
   if (!urls.has(name)) urls.set(name, (async () => {
-    let blob = media.get(name) || (installed && await readMedia(name).catch(() => null));
-    if (!blob) {
-      if (!S.drive) throw new Error('offline');
-      const f = (await S.drive.list()).find(x => x.name === MEDIA + name);
-      if (!f) throw new Error('missing');
-      blob = await S.drive.blob(f.id);
-      if (installed && !closing && blob.size < 50e6) putMedia(name, blob, false).catch(() => {});
-    }
+    const blob = await bytes(name);
     return URL.createObjectURL(new Blob([blob], { type: TYPES[name.split('.').pop().toLowerCase()] || 'application/octet-stream' }));
   })().catch(e => { urls.delete(name); throw e; }));
   return urls.get(name);

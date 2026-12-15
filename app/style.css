@@ -303,3 +303,6 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
   .thought { left: calc(var(--wide) * 62); top: calc(var(--wide) * 352); } .latest { left: calc(var(--wide) * 360); top: calc(var(--wide) * 322); } .date { left: calc(var(--wide) * 666); top: calc(var(--wide) * 372); rotate: 4deg; }
   .hero .at { padding-bottom: calc(var(--k) * 16) !important; }   .thoughts { --wide: clamp(.74px, min(100vw / 1000, 100dvh / 860), 1.5px); } .thoughts .chips { top: calc(var(--k) * 276); } .thoughts .canvas { min-height: 0; padding-top: calc(var(--k) * 312); margin-top: calc(var(--k) * -50); } .deck { width: calc(var(--k) * 640); }
 }
+
+/* ---- words found inside PDFs ---- */
+.lookline { text-align: center; font-size: 14px; line-height: 20px; color: var(--hero); text-shadow: var(--heroshade); padding: 8px 12px 4px; } .lookline:empty { display: none; } .wordhit mark { background: #ffe66b; color: #172033; border-radius: 3px; padding: 0 1px; } .doc .wordhit { opacity: .9; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px; } .filerow .wordhit { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; } .filerow .wordhit b { font: inherit; font-weight: 600; display: inline; }

@@ -1,5 +1,5 @@
 // One file, open: a PDF's pages, a picture, or plain words.
-import { add, blobOf, changeFile, fileOf, keepMedia, openedFile } from './store.js';
+import { add, blobOf, changeFile, fileOf, keepMedia, openedFile, whyNot } from './store.js';
 import { bare, download, fileMenu, kindOf, share } from './files.js';
 import { askText, candy, circle, h, icon, pill, prefs, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
@@ -39,7 +39,7 @@ export function viewer(id) {
 
   // ---- find
   let bar = null, hits = [], at = -1, search = 0;
-  function find() {
+  function find(words) {
     if (!doc) return;
     if (bar) return bar.querySelector('input').focus();
     const said = h('small', {}), box = h('input', { type: 'search', placeholder: 'Find in this PDF', ariaLabel: 'Find in this PDF', oninput: () => { clearTimeout(search); search = setTimeout(look, 250); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.stopPropagation(); shut(); } } });
@@ -53,7 +53,9 @@ export function viewer(id) {
       hits = got; at = Math.max(0, hits.findIndex(x => x.n >= seen)); show();
     };
     bar = h('div', { className: 'findbar glass' }, icon('search', 18), box, said, h('button', { ariaLabel: 'Previous', onclick: () => step(-1) }, icon('chevron-up', 20)), h('button', { ariaLabel: 'Next', onclick: () => step(1) }, icon('chevron-down', 20)), h('button', { ariaLabel: 'Close', onclick: shut }, icon('x', 18)));
-    root.append(bar); box.focus();
+    root.append(bar);
+    // opened from a search: straight to the words, without bringing up the keyboard
+    if (typeof words === 'string') { box.value = words; look(); } else box.focus();
   }
   function drawHits() {
     body.querySelectorAll('.hit').forEach(x => x.remove());
@@ -116,9 +118,10 @@ export function viewer(id) {
     if (gone) return doc.loadingTask.destroy();
     if (fileOf(id) && f.pages !== doc.numPages) changeFile(id, { pages: doc.numPages });
     for (let n = 1; n <= doc.numPages; n++) { const p = h('div', { className: 'sheetpage', data: { n }, style: `aspect-ratio:${v.width} / ${v.height}` }); body.append(p); near.observe(p); inView.observe(p); }
+    if (nav.find?.id === id) { const { words } = nav.find; swap({ find: null }); find(words); }
     if (nav.read) { swap({ read: false }); read(); }
   }
-  fill().catch(e => { if (!gone) body.replaceChildren(h('div', { className: 'empty' }, h('h2', {}, 'This file won’t open'), h('p', {}, e.message === 'missing' ? 'It isn’t in your Drive yet. Open Dingo on the device you added it from.' : 'It may be damaged or locked. You can still download it.'), pill('Download', () => download(f), { tint: candy.Sky }))); });
+  fill().catch(e => { if (!gone) body.replaceChildren(h('div', { className: 'empty' }, h('h2', {}, 'This file won’t open'), h('p', {}, ['missing', 'offline'].includes(e.message) ? whyNot(e) : 'It may be damaged or locked. You can still download it.'), pill('Download', () => download(f), { tint: candy.Sky }))); });
   root.quit = () => { gone = true; stop(); removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', stayOn); awake?.release(); near.disconnect(); inView.disconnect(); doc?.loadingTask.destroy(); };
   root.refresh = () => { const now = fileOf(id); if (now) { name.textContent = bare(now); mark(); } };
   mark(); setTimeout(() => { if (fileOf(id)) openedFile(id); });

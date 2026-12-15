@@ -7,10 +7,12 @@ const reading = () => (reader ||= import('../vendor/pdf.min.mjs').then(p => { p.
 const making = () => (maker ||= import('../vendor/pdf-lib.esm.min.js').catch(e => { maker = null; throw e; }));
 const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer());
 
+/** One engine to go through many PDFs with: starting another for each is slow. destroy() it when done. */
+export const engine = async () => new (await reading()).PDFWorker();
 /** Opens a PDF to read; [password](wrong) is asked for its password. Call loadingTask.destroy() when done. */
-export async function openPdf(blob, password) {
+export async function openPdf(blob, password, worker) {
   const { getDocument } = await reading();
-  const task = getDocument({ data: await bytesOf(blob), cMapUrl: at('cmaps/'), cMapPacked: true, standardFontDataUrl: at('standard_fonts/'), wasmUrl: at('wasm/'), iccUrl: at('iccs/') });
+  const task = getDocument({ data: await bytesOf(blob), cMapUrl: at('cmaps/'), cMapPacked: true, standardFontDataUrl: at('standard_fonts/'), wasmUrl: at('wasm/'), iccUrl: at('iccs/'), ...(worker ? { worker } : {}) });
   if (password) task.onPassword = async (answer, why) => { const word = await password(why === 2); if (word === null) task.destroy(); else answer(word); };
   return task.promise;
 }
@@ -24,6 +26,12 @@ export async function drawPage(doc, n, width, canvas = h('canvas')) {
 export async function pageText(doc, n) {
   const { items } = await (await doc.getPage(n)).getTextContent();
   return items.map(i => (i.str || '') + (i.hasEOL ? '\n' : '')).join('').trim();
+}
+/** Page [n]'s words run together as findOn reads them, so what one finds the other does. */
+export async function pageWords(doc, n) {
+  const page = await doc.getPage(n), { items } = await page.getTextContent();
+  page.cleanup();
+  return items.map(i => (i.str || '') + (i.hasEOL ? ' ' : '')).join('');
 }
 /** Where [words] are on page [n], as shares of it. Words split between two pieces of text are found too. */
 export async function findOn(doc, n, words) {

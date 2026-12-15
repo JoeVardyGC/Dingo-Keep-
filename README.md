@@ -12,6 +12,7 @@ Made by **Musah Abubakar Sadik - Joe Vardy**, Techloom Ghana.
 - Settings as in Artefact: appearance, wallpapers, glass, home categories, shortcuts, reading, app lock and library export
 - Installed, it keeps a copy on the device: it opens at once, works without internet, and syncs when you’re back online (at your first touch, as Google requires). A browser tab keeps none
 - Share photos, files, links and words to it from other apps (Android)
+- Search finds words inside PDFs too, and opens them at the right page
 - A recycle bin that holds deleted notes and files for 30 days
 - Everything is done in the browser. There is no server: your content goes only to your own Drive
 
