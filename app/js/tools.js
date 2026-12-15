@@ -1,5 +1,5 @@
 // The Tools screen (ui/desk/ToolsScreen.kt) and what each tool does.
-import { add, addFile, addFolder, blobOf, fileOf, keepMedia } from './store.js';
+import { add, addFile, addFolder, blobOf, fileOf, keepMedia, whyNot } from './store.js';
 import { bare, bring, choosePdf, keep, kindOf, openIt, paper, recent, size } from './files.js';
 import { candy, circle, count, dialog, h, icon, menu, pickFiles, pill, prefs, sheet, shrink, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
@@ -57,7 +57,7 @@ async function busy(title, work) {
   const line = h('p', {}, 'One moment…'), d = dialog({ title, name: 'wrench', body: line, no: null }), hold = e => e.preventDefault();
   d.addEventListener('cancel', hold);
   try { return await work(text => { line.textContent = text; }); } catch (e) {
-    toast(e.message === 'locked' ? 'This PDF is locked with a password, so it can’t be changed here.' : e.message === 'missing' ? 'This file isn’t in Drive yet. Try again in a moment.' : 'This didn’t work. The file may be damaged.');
+    toast(e.message === 'locked' ? 'This PDF is locked with a password, so it can’t be changed here.' : ['missing', 'offline'].includes(e.message) ? whyNot(e) : 'This didn’t work. The file may be damaged.');
     console.warn(title, e.message);
   } finally { d.close(); }
 }

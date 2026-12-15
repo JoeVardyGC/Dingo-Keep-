@@ -108,3 +108,28 @@ test('a big file goes up through an upload session, only to Google', async () =>
   assert.match(calls[0][0], /uploadType=resumable/); assert.equal(calls[1][1].method, 'PUT'); assert.equal(calls[1][1].body.size, 5_000_001);
   await assert.rejects(go('https://evil.example/x').create('big', new Blob([new Uint8Array(5_000_001)])));
 });
+
+test('the recycle bin follows a delete, a restore, emptying and 30 days', () => {
+  const day = 86_400_000, now = 100 * day, n = note('n', 5, { images: ['p.jpg'] }), b = { id: 'n', type: 'note', at: now - day, item: n };
+  const gone = lib({ deletedNotes: { n: now - day }, bin: [b] }), had = lib({ notes: [n] });
+  for (const m of [merge(gone, had, now), merge(had, gone, now)]) { assert.equal(m.notes.length, 0); assert.equal(m.bin.length, 1); assert.ok(mediaNames(m).has('p.jpg')); }
+  const back = merge(lib({ notes: [{ ...n, updated: now }], deletedNotes: { n: now - day } }), gone, now);
+  assert.equal(back.notes.length, 1); assert.equal(back.bin.length, 0);
+  assert.equal(merge(lib({ cleared: { n: now } }), gone, now).bin.length, 0);
+  assert.equal(merge(gone, lib(), now + 30 * day).bin.length, 0);
+  assert.equal(decode(encode(gone)).bin[0].item.id, 'n');
+});
+test('an old copy can’t bring back what was deleted everywhere', async () => {
+  const drive = new MemoryDrive(), old = device(lib({ notes: [note('a', 5)], bin: [{ id: 'z', type: 'note', at: 6, item: note('z', 1) }], deletedNotes: { q: 4 } }));
+  await syncOnce(drive, device({ ...emptyLibrary(), erased: 10 }));
+  await syncOnce(drive, old);
+  assert.equal(old.get().notes.length, 0); assert.equal(old.get().bin.length, 0); assert.equal(decode(await drive.text('f1')).notes.length, 0);
+  // a device whose clock is behind can still make notes afterwards
+  old.set({ ...old.get(), notes: [note('new', 7)] }); await syncOnce(drive, old);
+  const other = device(); await syncOnce(drive, other); assert.deepEqual(ids(other), ['new']);
+});
+test('everything the app needs to open is kept for when there is no internet', async () => {
+  const { readdir, readFile } = await import('node:fs/promises'), sw = await readFile(new URL('../app/sw.js', import.meta.url), 'utf8');
+  const listed = sw.match(/const js = '([^']+)'/)[1].split(' ').sort(), there = (await readdir(new URL('../app/js', import.meta.url))).map(f => f.replace('.js', '')).sort();
+  assert.deepEqual(listed, there);
+});

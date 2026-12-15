@@ -1,6 +1,6 @@
 // The shell: which screen shows, and what is drawn again when something changes.
 import { CLIENT_ID } from './config.js';
-import { fileOf, folderOf, isEmpty, locked, note, remembered, removeNote, S, signIn, speakThrough, start, watch } from './store.js';
+import { fileOf, folderOf, installed, isEmpty, locked, note, openCopy, remembered, removeNote, S, signIn, speakThrough, start, watch } from './store.js';
 import { $, applyLook, takeLook, h, menuOpen, prefs, toast } from './ui.js';
 import { back, go, nav, onMove, swap } from './nav.js';
 import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, openSearch, setFan } from './desk.js';
@@ -13,6 +13,7 @@ import { lockNow } from './lock.js';
 import { welcome } from './welcome.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
+import { binScreen } from './bin.js';
 import { viewer } from './viewer.js';
 import { combineScreen, cropScreen, organiseScreen, signScreen, toolsScreen } from './tools.js';
 import { qrScreen, scanScreen } from './scan.js';
@@ -22,7 +23,7 @@ const layers = { base: null, settings: null, note: null, map: null, photo: null,
 let stale = false;
 const TOOL = { scan: scanScreen, qr: qrScreen, combine: combineScreen, organise: organiseScreen, crop: cropScreen, sign: signScreen };
 const make = {
-  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? toolsScreen() : deskScreen()),
+  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? toolsScreen() : nav.page === 'bin' ? binScreen() : deskScreen()),
   settings: settingsScreen, note: () => noteScreen(nav.note), map: () => mapEditor(nav.note, note(nav.note)), photo: () => photoScreen(nav.note, nav.photo),
   file: () => viewer(nav.file), tool: () => TOOL[nav.tool.name](nav.tool.id),
 };
@@ -66,7 +67,7 @@ function again(k) {
   e.style.zIndex = old.style.zIndex; old.replaceWith(e); layers[k] = e; growAll(e); e.scrollTop = at;
 }
 /** A new note left without a word in it isn't kept, as on the phone. */
-function left(id) { const n = note(id); if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id); }
+function left(id) { const n = note(id); if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id, false); }
 function refresh() {
   if (document.body.classList.contains('dragging')) return setTimeout(refresh, 400);
   stale = false;
@@ -107,12 +108,15 @@ addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 't
 
 // ---- opening -----------------------------------------------------------------------------------
 document.body.classList.add('welcoming');
-$('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('h1', {}, h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' })),
+const hello = () => $('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('h1', {}, h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' })),
   h('p', {}, 'Notes, lists, voice memos, photos and PDFs in one beautiful place, kept in your own Google Drive.'),
   h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google')),
   h('p', { className: 'small' }, 'The app can only open its own folder in your Drive. ', h('a', { href: '../privacy.html' }, 'Privacy policy')))));
 swap({ page: 'desk', folder: '', note: null, map: null, photo: null, file: null, tool: null, settings: false, depth: 0 });
 // the canvases measure their words, so the faces must be here first
 document.fonts.load('500 15px Outfit').then(() => dispatchEvent(new Event('fonts')));
-if (CLIENT_ID) document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true }));
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+const loadGoogle = () => { if (CLIENT_ID && !window.google?.accounts) document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true })); };
+loadGoogle(); addEventListener('online', loadGoogle);
+// the installed app goes straight to its own copy of the notes
+if (!(installed && remembered() && await openCopy()) && !S.account) hello();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');

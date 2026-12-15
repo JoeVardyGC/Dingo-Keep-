@@ -1,12 +1,14 @@
 // The notes on this device, every change made to them, and their round trips to Drive.
 import { CLIENT_ID, SCOPE } from './config.js';
 import { Drive } from './drive.js';
-import { emptyLibrary, MEDIA, syncOnce } from './sync.js';
+import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
+import { dropMedia, freshMedia, installed, keepCopy, mediaHeld, putMedia, readCopy, readMedia, wipe } from './device.js';
 import { readMap } from './mind.js';
 import { starter } from './starter.js';
 
+export { installed, KEPT_DAYS };
 export const S = { lib: emptyLibrary(), drive: null, account: null, demo: false, status: 'saved', dirty: false, sending: false };
-export const STATUS = { loading: 'Opening your notes…', saving: 'Saving…', saved: 'Saved to Google Drive', failed: 'Can’t reach Google Drive. Try again', signin: 'Sign in to keep saving', newer: 'Reload to update the app' };
+export const STATUS = { loading: 'Opening your notes…', saving: 'Saving…', saved: 'Saved to Google Drive', failed: 'Can’t reach Google Drive. Try again', signin: installed ? 'Tap to sync' : 'Sign in to keep saving', offline: 'Offline. Saved on this device', newer: 'Reload to update the app' };
 const media = new Map(), urls = new Map(), hooks = [];
 let running = null, timer = 0, tokens = null;
 
@@ -23,7 +25,7 @@ export const uid = () => crypto.randomUUID();
 const after = t => Math.max(Date.now(), (t || 0) + 1);
 
 // ---- changes -----------------------------------------------------------------------------------
-function touched() { S.dirty = true; setStatus('saving'); clearTimeout(timer); timer = setTimeout(sync, 1200); tell('local'); }
+function touched() { S.dirty = true; hold(); if (S.drive) setStatus('saving'); clearTimeout(timer); timer = setTimeout(sync, 1200); tell('local'); }
 const set = fields => { S.lib = { ...S.lib, ...fields }; };
 export function patch(id, fields) {
   set({ notes: S.lib.notes.map(n => (n.id === id ? { ...n, ...fields, updated: after(n.updated) } : n)) });
@@ -43,17 +45,28 @@ export function add(kind, fields = {}) {
 /** This person's theme, name and card order, kept with their notes. */
 export function keepLook(look) { if (S.account && !S.demo) { set({ look: { ...look, updated: after(S.lib.look?.updated) } }); touched(); } }
 export const isEmpty = n => !locked(n) && !n.title?.trim() && !n.body?.trim() && !(n.items || []).some(i => i.text.trim()) && !n.archived?.length && !n.images?.length && !n.audio;
-/** Deletes a note; returns what puts it back. */
-export function removeNote(id) {
-  const n = note(id);
-  if (!n) return () => {};
-  set({ notes: S.lib.notes.filter(x => x.id !== id), deletedNotes: { ...S.lib.deletedNotes, [id]: after(n.updated) } });
+const LIST = { note: ['notes', 'deletedNotes'], file: ['files', 'deletedFiles'] };
+/** Takes a note or file out, into the recycle bin when [keep]; returns what puts it back. */
+function discard(type, x, keep) {
+  const [list, gone] = LIST[type], at = after(x.updated);
+  set({ [list]: S.lib[list].filter(y => y.id !== x.id), [gone]: { ...S.lib[gone], [x.id]: at }, ...(keep ? { bin: [{ id: x.id, type, at, item: x }, ...S.lib.bin.filter(b => b.id !== x.id)] } : {}) });
   touched();
-  return () => {
-    set({ notes: [{ ...n, updated: after(S.lib.deletedNotes[id]) }, ...S.lib.notes.filter(x => x.id !== id)] });
-    touched();
-  };
+  return () => putBack(type, x);
 }
+function putBack(type, x) {
+  const [list, gone] = LIST[type];
+  set({ [list]: [{ ...x, folder: x.folder && folderOf(x.folder) ? x.folder : '', updated: after(S.lib[gone][x.id]) }, ...S.lib[list].filter(y => y.id !== x.id)], bin: S.lib.bin.filter(b => b.id !== x.id) });
+  touched();
+}
+export function restore(id) { const b = S.lib.bin.find(x => x.id === id); if (b) putBack(b.type, b.item); }
+/** Deletes these from the recycle bin for good. */
+export function clearBin(ids) {
+  const out = new Set(ids), cleared = { ...S.lib.cleared };
+  for (const b of S.lib.bin) if (out.has(b.id)) cleared[b.id] = after(b.at);
+  set({ bin: S.lib.bin.filter(b => !out.has(b.id)), cleared }); touched();
+}
+/** Deletes a note; returns what puts it back. One with nothing in it isn't worth a place in the bin. */
+export function removeNote(id, keep = true) { const n = note(id); return n ? discard('note', n, keep && (n.kind === 'Map' || !isEmpty(n))) : () => {}; }
 export function move(id, to) { set({ notes: S.lib.notes.map(n => (n.id === id ? { ...n, folder: to, moved: after(n.moved) } : n)) }); touched(); }
 /** Keeps a file in this person's Drive; [fields] may give its folder or pages. */
 export function addFile(blob, name, fields = {}) {
@@ -65,12 +78,7 @@ export function addFile(blob, name, fields = {}) {
 export function changeFile(id, fields) { set({ files: S.lib.files.map(f => (f.id === id ? { ...f, ...fields, updated: after(f.updated) } : f)) }); touched(); }
 /** Opening a file only moves it up in Recent. */
 export function openedFile(id) { set({ files: S.lib.files.map(f => (f.id === id ? { ...f, opened: Date.now() } : f)) }); touched(); }
-export function removeFile(id) {
-  const f = fileOf(id);
-  if (!f) return () => {};
-  set({ files: S.lib.files.filter(x => x.id !== id), deletedFiles: { ...S.lib.deletedFiles, [id]: after(f.updated) } }); touched();
-  return () => { set({ files: [{ ...f, updated: after(S.lib.deletedFiles[id]) }, ...S.lib.files.filter(x => x.id !== id)] }); touched(); };
-}
+export function removeFile(id) { const f = fileOf(id); return f ? discard('file', f, true) : () => {}; }
 export const blobOf = async name => (await fetch(await url(name))).blob();
 export function addFolder(name, icon = '📁') {
   const now = Date.now(), f = { id: uid(), name, icon, created: now, updated: now, files: [] };
@@ -97,10 +105,62 @@ export function tick(id, item) {
   patch(id, { items: note(id).items.map(i => (i.id === item ? { ...i, done: !i.done, completedAt: i.done ? undefined : Date.now() } : i)) });
 }
 
+// ---- the copy on this device, for the installed app ----------------------------------------------------
+let kept = true, saver = 0, closing = false;
+const fresh = new Set(), tooBig = new Set();
+function hold() { if (!installed || closing || !S.account) return; kept = false; clearTimeout(saver); saver = setTimeout(persist, 250); }
+async function persist() {
+  clearTimeout(saver);
+  if (!installed || closing || kept || !S.account) return;
+  const { lib } = S;
+  try { await keepCopy(S.account, lib, unsaved()); if (S.lib === lib) kept = true; } catch (e) { console.warn('Copy:', e?.message); }
+}
+/** Opens the notes kept on this device; false when there are none of this person's. */
+export async function openCopy() {
+  if (!installed) return false;
+  try {
+    const c = await readCopy();
+    if (!c) return false;
+    if (c.account !== remembered()) { await wipe(); return false; }
+    const lib = merge(c.lib, emptyLibrary()), wanted = mediaNames(lib), stray = [];
+    for (const [name, blob] of await freshMedia()) if (wanted.has(name)) { media.set(name, blob); fresh.add(name); } else stray.push(name);
+    if (stray.length) dropMedia(stray).catch(() => {});
+    if (S.account) return false;
+    Object.assign(S, { lib, account: c.account, dirty: !!c.dirty, status: waiting() });
+  } catch (e) { console.warn('Copy:', e?.message); return false; }
+  navigator.storage?.persist?.().catch(() => {});
+  tell('open'); tell('remote');
+  return true;
+}
+const waiting = () => (navigator.onLine ? 'signin' : 'offline');
+/** Brings down what isn't here yet, newest first, so it opens without internet; drops what nothing uses. */
+let filling = false;
+async function fill() {
+  if (!installed || filling || closing) return;
+  filling = true;
+  try {
+    for (const name of [...fresh]) if (!media.has(name)) { const b = await readMedia(name); if (b && !closing) await putMedia(name, b, false); fresh.delete(name); }
+    const here = new Set(await mediaHeld()), all = mediaNames(S.lib), want = [...mediaNames({ ...S.lib, bin: [] })].filter(n => !here.has(n) && !media.has(n) && !tooBig.has(n));
+    const spare = [...here].filter(n => !all.has(n) && !media.has(n));
+    if (spare.length) await dropMedia(spare);
+    if (!want.length || navigator.connection?.saveData) return;
+    const { drive } = S, held = new Map((await drive.list()).map(f => [f.name, f]));
+    let room = 300e6 - [...here].reduce((s, n) => s + Number(held.get(MEDIA + n)?.size || 0), 0);
+    for (const name of want) {
+      const f = held.get(MEDIA + name), size = Number(f?.size || 0);
+      if (!f) continue;
+      if (size > 25e6 || size > room) { tooBig.add(name); continue; }
+      const blob = await drive.blob(f.id);
+      if (closing || S.drive !== drive) return;
+      await putMedia(name, blob, false); room -= size;
+    }
+  } catch (e) { console.warn('Copy:', e?.message); } finally { filling = false; }
+}
+
 // ---- Drive -------------------------------------------------------------------------------------
 const state = { get: () => S.lib, set: v => { S.lib = v; }, media };
 export async function sync() {
-  if (!S.drive) return;
+  if (!S.drive) { if (S.account) setStatus(waiting()); return; }
   if (running) return running;
   clearTimeout(timer);
   S.sending = S.dirty; S.dirty = false;
@@ -112,28 +172,32 @@ export async function sync() {
       setStatus(S.dirty ? 'saving' : 'saved');
     } catch (e) {
       S.dirty = S.dirty || S.sending;
-      setStatus(e.status === 401 ? 'signin' : e.message === 'newer-version' ? 'newer' : 'failed');
+      setStatus(e.status === 401 ? 'signin' : e.message === 'newer-version' ? 'newer' : installed && !navigator.onLine ? 'offline' : 'failed');
       console.warn('Sync:', e.message);
     }
     S.sending = false;
+    hold();
     if (opening || JSON.stringify(S.lib) !== before) tell('remote');
+    if (S.status === 'saved') fill();
   })();
   await running;
   running = null;
-  if (S.dirty && S.status !== 'signin' && S.status !== 'newer') timer = setTimeout(sync, S.status === 'failed' ? 15000 : 800);
+  if (S.dirty && S.status !== 'signin' && S.status !== 'newer') timer = setTimeout(sync, ['failed', 'offline'].includes(S.status) ? 15000 : 800);
 }
 function setStatus(s) { if (S.status !== s) { S.status = s; tell('status'); } }
-export function mend() { if (S.status === 'signin') signIn(); else if (S.status === 'newer') location.reload(); else sync(); }
+export function mend() { if (S.status === 'signin' || (!S.drive && navigator.onLine)) signIn(); else if (!S.drive) say('You’re offline. Your changes are saved on this device and will sync when you’re back online.'); else if (S.status === 'newer') location.reload(); else sync(); }
 
 const TYPES = { wav: 'audio/wav', m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac', mp4: 'audio/mp4', png: 'image/png', webp: 'image/webp', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', pdf: 'application/pdf' };
 /** A picture or recording, fetched from Drive once. */
 export function url(name) {
   if (!urls.has(name)) urls.set(name, (async () => {
-    let blob = media.get(name);
+    let blob = media.get(name) || (installed && await readMedia(name).catch(() => null));
     if (!blob) {
+      if (!S.drive) throw new Error('offline');
       const f = (await S.drive.list()).find(x => x.name === MEDIA + name);
       if (!f) throw new Error('missing');
       blob = await S.drive.blob(f.id);
+      if (installed && !closing && blob.size < 50e6) putMedia(name, blob, false).catch(() => {});
     }
     return URL.createObjectURL(new Blob([blob], { type: TYPES[name.split('.').pop().toLowerCase()] || 'application/octet-stream' }));
   })().catch(e => { urls.delete(name); throw e; }));
@@ -142,10 +206,13 @@ export function url(name) {
 /** Keeps a new file for the next sync; returns its name. */
 export function keepMedia(blob, ext) {
   const name = `${uid()}.${ext}`;
-  media.set(name, blob); urls.set(name, Promise.resolve(URL.createObjectURL(blob)));
+  media.set(name, blob); if (installed) { fresh.add(name); putMedia(name, blob, true).catch(() => say('This device is out of space. Sync before you close Dingo.')); }
+  urls.set(name, Promise.resolve(URL.createObjectURL(blob)));
   return name;
 }
 
+/** Why a picture, recording or file didn't open. */
+export const whyNot = e => (e?.message === 'offline' ? 'This isn’t on this device yet. Connect and sync, then try again.' : e?.message === 'missing' ? 'This isn’t in Google Drive yet. Sync the device it’s on, then try again.' : 'This couldn’t be opened. Check your connection, then try again.');
 let say = () => {};
 export const speakThrough = fn => { say = fn; };
 const ACCOUNT = 'dingo.account';
@@ -173,7 +240,7 @@ export function signIn() {
 export async function start(drive, who, demo = false) {
   const first = !S.account;
   Object.assign(S, { drive, account: who, demo });
-  if (first) { S.status = 'loading'; tell('open'); }
+  if (first) { S.status = 'loading'; tell('open'); } else setStatus('saving');
   await sync();
   // whoever deleted the first cards doesn't get them back
   if (!first || S.status !== 'saved' || S.lib.deletedNotes['start-list']) return;
@@ -192,17 +259,30 @@ export async function eraseAll() {
   clearTimeout(timer); if (running) await running;
   clearTimeout(timer);
   const { drive } = S; S.drive = null;
-  try { for (const f of await drive.list()) await drive.remove(f.id); } catch (e) { S.drive = drive; throw e; }
+  try {
+    // an empty library with the time on it, so a copy on another device is emptied too and not sent back
+    const l = S.lib, t = Math.max(after(l.erased), ...[...l.notes, ...l.files, ...l.folders, ...l.bin].map(x => Math.max(after(x.updated), after(x.moved), after(x.at)))), all = await drive.list(), lib = all.filter(f => f.name === LIBRARY);
+    const body = new Blob([encode({ ...emptyLibrary(), erased: t })], { type: 'application/json' });
+    if (lib.length) await drive.update(lib[0].id, body); else await drive.create(LIBRARY, body);
+    for (const f of all) if (f.id !== lib[0]?.id) await drive.remove(f.id);
+  } catch (e) { S.drive = drive; throw e; }
   signOut();
 }
 export const unsaved = () => !S.demo && (S.dirty || S.sending);
-export function signOut() {
+export async function signOut() {
+  closing = true; clearTimeout(timer); clearTimeout(saver);
   // the next person on this device starts with nothing of theirs
   if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
-  S.dirty = S.sending = false; location.reload();
+  S.dirty = S.sending = false;
+  try { await wipe(); } catch { /* nothing was kept */ }
+  location.reload();
 }
+// signed out in another window: this one has nothing to show either
+addEventListener('storage', e => { if (e.key === ACCOUNT && !e.newValue && S.account && !S.demo) { closing = true; S.dirty = S.sending = false; wipe().catch(() => {}).finally(() => location.reload()); } });
 
-addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (unsaved() && !(installed && kept)) e.preventDefault(); });
+addEventListener('pagehide', persist); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.drive && !['signin', 'newer'].includes(S.status)) sync(); });
-addEventListener('online', () => { if (S.drive && S.status === 'failed') sync(); });
+addEventListener('online', () => { if (!S.account) return; if (!S.drive) setStatus('signin'); else if (['failed', 'offline'].includes(S.status)) sync(); });
+addEventListener('offline', () => { if (S.account && !S.drive) setStatus('offline'); });
 setInterval(() => { if (S.drive && document.visibilityState === 'visible' && S.status === 'saved') sync(); }, 30_000);

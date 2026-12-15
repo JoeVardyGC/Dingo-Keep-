@@ -1,5 +1,5 @@
 // The person's files: opening them, their cards on the desk, and the Files screen (ui/desk/FilesScreen.kt, ui/home/Cards.kt).
-import { addFile, addFolder, blobOf, changeFile, fileOf, removeFile, S, url } from './store.js';
+import { addFile, addFolder, blobOf, changeFile, fileOf, removeFile, S, url, whyNot } from './store.js';
 import { askText, candy, circle, count, dialog, glyph, h, icon, menu, pickFiles, pill, saveBlob, sheet, toast } from './ui.js';
 import { back, go, nav } from './nav.js';
 import { drawPage, openPdf, toJpeg } from './pdf.js';
@@ -70,7 +70,7 @@ export function keep(blob, name) {
   go({ file: f.id, tool: null }); toast('Saved in Files', 'Download', () => saveBlob(blob, name));
   return f;
 }
-export async function download(f) { try { saveBlob(await blobOf(f.media), f.name); } catch { toast('This file isn’t in Drive yet. Try again in a moment.'); } }
+export async function download(f) { try { saveBlob(await blobOf(f.media), f.name); } catch (e) { toast(whyNot(e)); } }
 export async function share(f) {
   try {
     const blob = await blobOf(f.media), file = new File([blob], f.name, { type: blob.type });
@@ -78,7 +78,7 @@ export async function share(f) {
     await navigator.share({ files: [file], title: f.name });
   } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t share this file. Download it instead.'); }
 }
-export function dropFile(id) { const f = fileOf(id); if (!f) return; if (nav.file === id) back(); toast(`“${f.name}” deleted`, 'Undo', removeFile(id)); }
+export function dropFile(id) { const f = fileOf(id); if (!f) return; if (nav.file === id) back(); toast(`“${f.name}” moved to the recycle bin`, 'Undo', removeFile(id)); }
 export const nameFile = f => askText({ title: 'Rename', name: 'pencil', tint: candy.Grape, value: bare(f), hint: 'File name', max: 120, go: v => changeFile(f.id, { name: v.replace(/[\\/:*?"<>|]/g, ' ') + (ext(f) ? '.' + ext(f) : '') }) });
 export function toFolder(f, at) {
   const put = to => { changeFile(f.id, { folder: to.id }); toast(`Moved to ${to.name}`); };
@@ -135,7 +135,7 @@ export function filesScreen() {
       ['All files', 'files', set({ kind: '' }), { ticked: !look.kind }], ...['pdf', 'image', 'text'].map(k => [KIND[k][0], KIND[k][1], set({ kind: k }), { ticked: look.kind === k }])]));
     const picked = [...chosen].map(fileOf), clear = () => { chosen.clear(); draw(); };
     const joinable = picked.length > 1 && picked.every(f => ['pdf', 'image'].includes(kindOf(f)));
-    const bin = () => dialog({ title: `Delete ${count(picked.length, 'file', 'files')}?`, name: 'trash-2', danger: true, body: 'They go from your Google Drive and from every device.', yes: 'Delete', go: () => { picked.forEach(f => removeFile(f.id)); clear(); } });
+    const bin = () => dialog({ title: `Delete ${count(picked.length, 'file', 'files')}?`, name: 'trash-2', danger: true, body: 'They go to the recycle bin for 30 days, on every device.', yes: 'Delete', go: () => { picked.forEach(f => removeFile(f.id)); clear(); } });
     head.replaceChildren(chosen.size ? h('header', { className: 'top picked' }, circle('x', 'Clear selection', clear), h('b', {}, `${chosen.size} selected`),
       joinable && circle('combine', 'Combine', () => { chosen.clear(); go({ tool: { name: 'combine', ids: picked.map(f => f.id) } }); }), circle('file-down', 'Download', () => { picked.forEach(download); clear(); }), circle('trash-2', 'Delete', bin))
       : h('header', { className: 'top' }, circle('chevron-left', 'Back', back, 40, 22), more),

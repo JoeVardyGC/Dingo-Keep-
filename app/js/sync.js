@@ -3,8 +3,10 @@
 export const LIBRARY = 'library.json';
 export const MEDIA = 'media-';
 const FORMAT = 'artefact-cloud', VERSION = 1, DAY = 86_400_000;
+/** How long the recycle bin keeps a thing. */
+export const KEPT_DAYS = 30;
 
-export const emptyLibrary = () => ({ notes: [], folders: [], files: [], locked: [], deletedNotes: {}, deletedFolders: {}, deletedFiles: {} });
+export const emptyLibrary = () => ({ notes: [], folders: [], files: [], locked: [], deletedNotes: {}, deletedFolders: {}, deletedFiles: {}, bin: [], cleared: {} });
 const list = v => (Array.isArray(v) ? v : []);
 const times = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).map(([k, t]) => [k, Number(t) || 0]));
 
@@ -17,6 +19,7 @@ export function decode(text) {
     notes: list(o.notes).filter(n => n && n.id), folders: list(o.folders).filter(f => f && f.id),
     files: list(o.files).filter(f => f && f.id), deletedFiles: times(o.deletedFiles),
     locked: list(o.locked).map(String), deletedNotes: times(o.deletedNotes), deletedFolders: times(o.deletedFolders),
+    bin: list(o.bin).filter(b => b && b.id && b.item), cleared: times(o.cleared), ...(Number(o.erased) ? { erased: Number(o.erased) } : {}),
     ...(o.look && typeof o.look === 'object' ? { look: o.look } : {}),
   };
 }
@@ -26,12 +29,21 @@ export const encode = (lib, savedAt = Date.now()) => JSON.stringify({ format: FO
 const latest = (a, b) => { const out = { ...a }; for (const [id, t] of Object.entries(b)) out[id] = Math.max(out[id] || 0, t); return out; };
 const changed = f => f.updated || f.created || 0;
 
+/** What [lib] holds from after everything was deleted at [t]: an old copy must not bring the rest back. */
+function since(lib, t) {
+  if (!t || lib.erased === t) return lib;
+  const { look, ...rest } = lib, newer = x => Math.max(changed(x), x.moved || 0) > t, late = o => Object.fromEntries(Object.entries(o || {}).filter(([, at]) => at > t));
+  return { ...rest, erased: t, notes: lib.notes.filter(newer), folders: lib.folders.filter(newer), files: list(lib.files).filter(newer), bin: list(lib.bin).filter(b => b.at > t),
+    deletedNotes: late(lib.deletedNotes), deletedFolders: late(lib.deletedFolders), deletedFiles: late(lib.deletedFiles), cleared: late(lib.cleared), ...(look?.updated > t ? { look } : {}) };
+}
 /**
  * Two copies of the notes as one. For each note the later edit wins, and its folder is the later
  * move's; a delete wins over any edit made before it. On a tie `theirs` (what Drive holds) wins,
  * so every device settles on the same answer.
  */
-export function merge(mine, theirs) {
+export function merge(mine, theirs, now = Date.now()) {
+  const erased = Math.max(mine.erased || 0, theirs.erased || 0);
+  mine = since(mine, erased); theirs = since(theirs, erased);
   const deletedNotes = latest(mine.deletedNotes, theirs.deletedNotes);
   const deletedFolders = latest(mine.deletedFolders, theirs.deletedFolders);
   const join = (a, b, pick) => {
@@ -53,24 +65,28 @@ export function merge(mine, theirs) {
   const files = join(mine.files, theirs.files, (a, b) => ({ ...(changed(a) > changed(b) ? a : b), opened: Math.max(a.opened || 0, b.opened || 0) }))
     .filter(f => !(deletedFiles[f.id] >= changed(f)))
     .map(f => (f.folder && !here.has(f.folder) && deletedFolders[f.folder] ? { ...f, folder: '' } : f));
-  const ids = new Set(notes.map(n => n.id));
+  // the bin lets go of what was put back, deleted for good, or has been there long enough
+  const live = new Set([...notes, ...files].map(x => x.id)), cleared = latest(mine.cleared || {}, theirs.cleared || {});
+  const bin = join(list(mine.bin), list(theirs.bin), (a, b) => (a.at > b.at ? a : b)).filter(b => !live.has(b.id) && !(cleared[b.id] >= b.at) && now - b.at < KEPT_DAYS * DAY);
+  const ids = new Set([...notes, ...bin].map(n => n.id));
   const look = (mine.look?.updated || 0) > (theirs.look?.updated || 0) ? mine.look : theirs.look;
-  return { ...(look ? { look } : {}), notes, folders, files, deletedFiles, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
+  return { ...(look ? { look } : {}), ...(erased ? { erased } : {}), bin, cleared, notes, folders, files, deletedFiles, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
 }
 
 const tidy = v => (Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== '' && v[k] !== 0).map(k => [k, tidy(v[k])])) : v);
-const print = lib => JSON.stringify(tidy({ ...lib, notes: Object.fromEntries(lib.notes.map(n => [n.id, n])), folders: Object.fromEntries(lib.folders.map(f => [f.id, f])), files: Object.fromEntries(lib.files.map(f => [f.id, f])), locked: [...lib.locked].sort() }));
+const print = lib => JSON.stringify(tidy({ ...lib, notes: Object.fromEntries(lib.notes.map(n => [n.id, n])), folders: Object.fromEntries(lib.folders.map(f => [f.id, f])), files: Object.fromEntries(lib.files.map(f => [f.id, f])), bin: Object.fromEntries(list(lib.bin).map(b => [b.id, b])), locked: [...lib.locked].sort() }));
 /** Whether two copies hold the same notes, whatever their order. */
 export const same = (a, b) => print(a) === print(b);
 
 export const plainName = n => typeof n === 'string' && n !== '' && n !== '.' && n !== '..' && !/[\\/]/.test(n) && !n.endsWith('.part');
-/** The pictures and recordings the notes use. */
+/** The pictures and recordings the notes use, those in the recycle bin too. */
 export function mediaNames(lib) {
   const out = new Set();
-  for (const n of lib.notes) { list(n.images).forEach(i => out.add(i)); if (n.audio) out.add(n.audio); }
+  const binned = type => list(lib.bin).filter(b => b.type === type).map(b => b.item);
+  for (const n of [...lib.notes, ...binned('note')]) { list(n.images).forEach(i => out.add(i)); if (n.audio) out.add(n.audio); }
   for (const f of lib.folders) if (f.icon?.includes('.')) out.add(f.icon);
-  for (const f of list(lib.files)) if (f.media) out.add(f.media);
+  for (const f of [...list(lib.files), ...binned('file')]) if (f.media) out.add(f.media);
   if (lib.look?.pictureName) out.add(lib.look.pictureName);
   return new Set([...out].filter(plainName));
 }

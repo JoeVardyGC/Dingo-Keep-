@@ -1,5 +1,5 @@
 // Voice: recording in the dock, and playing a memo right on its card.
-import { add, keepMedia, note, url } from './store.js';
+import { add, keepMedia, note, url, whyNot } from './store.js';
 import { toast } from './ui.js';
 
 const LIMIT = 30 * 60_000, RATE = 16000;
@@ -79,6 +79,6 @@ export async function play(id) {
   if (playing.id === id) return audio.paused ? audio.play() : audio.pause();
   audio.pause(); playing.id = id;
   try { const u = await url(note(id).audio); if (playing.id !== id) return; audio.src = u; await audio.play(); }
-  catch (e) { if (e.name !== 'AbortError') { playing.id = null; toast(e.message === 'missing' ? 'This recording isn’t in Drive yet. Open Dingo on your phone to send it.' : 'This recording can’t be played.'); } }
+  catch (e) { if (e.name !== 'AbortError') { playing.id = null; toast(['missing', 'offline'].includes(e.message) ? whyNot(e) : 'This recording can’t be played.'); } }
 }
 export function quiet() { audio.pause(); playing.id = null; }

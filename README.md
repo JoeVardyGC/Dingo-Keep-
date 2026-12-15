@@ -10,6 +10,8 @@ Made by **Musah Abubakar Sadik - Joe Vardy**, Techloom Ghana.
 - Files and PDFs: open, find, night mode, read aloud, fill and sign, combine, split, reorder, crop, compress, convert to and from pictures and text
 - Scan paper into a PDF with the camera; scan or make QR codes
 - Settings as in Artefact: appearance, wallpapers, glass, home categories, shortcuts, reading, app lock and library export
+- Installed, it keeps a copy on the device: it opens at once, works without internet and syncs later. A browser tab keeps none
+- A recycle bin that holds deleted notes and files for 30 days
 - Everything is done in the browser. There is no server: your content goes only to your own Drive
 
 ## Run it

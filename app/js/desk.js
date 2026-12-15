@@ -1,5 +1,5 @@
 // The desk: header, shelves, cards and the dock (ui/home/*.kt).
-import { add, addFolder, changeFolder, folderOf, keepMedia, locked, mend, move, note, patch, removeFolder, removeNote, S, STATUS, tick, url } from './store.js';
+import { add, addFolder, changeFolder, folderOf, keepMedia, locked, mend, move, note, patch, removeFolder, removeNote, S, STATUS, tick, url, whyNot } from './store.js';
 import { $, askText, candy, circle, clock, count, dialog, faceOf, glyph, h, icon, isDark, lens, menu, menuOpen, photo, pickFiles, pill, prefs, saveAs, setPref, sheet, shortDate, shrink, titleOf, toast, words } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
 import { mapPicture, readMap } from './mind.js';
@@ -146,13 +146,13 @@ export function noteMenu(id, at) {
     ['Delete', 'trash-2', () => dropNote(id), { danger: true }],
   ]);
 }
-export async function exportVoice(n) { try { saveAs(await url(n.audio), `${titleOf(n)}.${n.audio.split('.').pop()}`); } catch { toast('This recording isn’t in Drive yet. Open Artefact on your phone to send it.'); } }
+export async function exportVoice(n) { try { saveAs(await url(n.audio), `${titleOf(n)}.${n.audio.split('.').pop()}`); } catch (e) { toast(whyNot(e)); } }
 export const nameVoice = id => askText({ title: 'Name this voice note', name: 'mic', tint: candy.Grape, value: note(id).title, hint: 'Name', empty: true, go: v => patch(id, { title: v }) });
 export function dropNote(id) {
   const n = note(id);
   if (!n) return;
   if (nav.note === id) back();
-  toast(`“${faceOf(n)}” deleted`, 'Undo', removeNote(id));
+  toast(`“${faceOf(n)}” moved to the recycle bin`, 'Undo', removeNote(id));
 }
 export function pickFolder(id, at) {
   const here = note(id).folder, put = f => { move(id, f.id); toast(`Moved to ${f.name}`); };
@@ -261,7 +261,7 @@ addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidt
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
 const places = () => [
   ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
-  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Settings', 'settings', () => go({ settings: true })],
+  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], ['Settings', 'settings', () => go({ settings: true })],
 ];
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
 export function openSearch() {
@@ -305,7 +305,7 @@ function nothing() {
 export function drawState() {
   const b = $('#state');
   if (!b) return;
-  b.hidden = !['failed', 'signin', 'newer'].includes(S.status); b.textContent = STATUS[S.status];
+  b.hidden = !['failed', 'signin', 'newer', 'offline'].includes(S.status); b.textContent = STATUS[S.status];
 }
 
 // ---- the dock --------------------------------------------------------------------------------------

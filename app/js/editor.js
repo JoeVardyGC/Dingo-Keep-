@@ -4,7 +4,7 @@ import { $, back as backButton, circle, faceOf, h, icon, lens, longDate, menu, p
 import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
 import { mapEditor } from './mapeditor.js';
-import { url } from './store.js';
+import { url, whyNot } from './store.js';
 
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
 export const growAll = root => root.querySelectorAll('textarea').forEach(grow);
@@ -128,5 +128,5 @@ async function share(id) {
   if (navigator.share) { try { return await navigator.share({ title: titleOf(n), text }); } catch (e) { if (e.name === 'AbortError') return; } }
   saveBlob(new Blob([text], { type: 'text/plain' }), titleOf(n) + '.txt'); toast('Saved to Downloads as text');
 }
-export async function savePicture(name) { try { saveAs(await url(name), name); } catch { toast('This picture isn’t in Drive yet.'); } }
+export async function savePicture(name) { try { saveAs(await url(name), name); } catch (e) { toast(whyNot(e)); } }
 export const focusNew = root => { const n = $('.editor .name'); if (n && !n.value && root.querySelector('.body')?.textContent.startsWith('Tap')) n.focus(); else if (n?.tagName === 'TEXTAREA' && !n.value) n.focus(); };
