@@ -1,0 +1,334 @@
+// The desk: header, shelves, cards and the dock (ui/home/*.kt).
+import { add, addFolder, changeFolder, folderOf, keepMedia, locked, mend, move, note, patch, removeFolder, removeNote, S, STATUS, tick, url } from './store.js';
+import { $, askText, candy, circle, clock, count, dialog, faceOf, glyph, h, icon, isDark, lens, menu, menuOpen, photo, pickFiles, pill, prefs, saveAs, setPref, sheet, shortDate, shrink, titleOf, toast, words } from './ui.js';
+import { back, go, nav, swap } from './nav.js';
+import { mapPicture, readMap } from './mind.js';
+import { importSound, play, playing, recording, startRecording } from './recorder.js';
+import { mascot } from './mascot.js';
+import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCard } from './files.js';
+import { photosToPdf } from './tools.js';
+
+export const SHELVES = {
+  All: ['All', 'Your Dingo'], Notes: ['Notes', 'Your Notes'], Todo: ['To-Do', 'To-Do Lists'], Pdfs: ['PDFs', 'Your PDFs'], Images: ['Images', 'Your Images'],
+  Audio: ['Audio', 'Voice Notes'], Folders: ['Folders', 'Your Folders'],
+};
+const EMPTY = {
+  All: ['A clean desk', 'Jot down a thought, a plan, anything at all.', 'square', 'New note', () => newNote('Text')],
+  Notes: ['A clean desk', 'Jot down a thought, a plan, anything at all.', 'square', 'New note', () => newNote('Text')],
+  Todo: ['No lists yet', 'Shopping, packing, today’s jobs: tick them off right on the card.', 'clover', 'To-do list', () => newNote('List')],
+  Pdfs: ['No PDFs yet', 'Open one, scan a paper, or turn photos into a PDF.', 'square', 'Open file', () => openFile()],
+  Images: ['No pictures yet', 'Add photos to a note and they gather here.', 'flower', 'New note', () => newNote('Text')],
+  Audio: ['Say something', 'Tap the microphone and talk. Your voice notes go to your own Drive.', 'circle', 'Record a voice note', () => record()],
+  Folders: ['No folders yet', 'Keep related notes together in a folder.', 'blob', 'New folder', () => nameFolder()],
+};
+const ICONS = ['📁', '📚', '📝', '🎓', '🔬', '🧪', '📐', '🧮', '🧠', '💡', '🎨', '🎵', '💼', '🏠', '✈️', '❤️'];
+let find = '', dragged = false;
+
+export const newNote = (kind, fields = {}) => go({ note: add(kind, { folder: nav.page === 'desk' ? nav.folder : '', ...fields }).id });
+export const record = () => startRecording(drawDock);
+
+// ---- what is on the desk -------------------------------------------------------------------------
+const sorted = list => [...list].sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || b.updated - a.updated);
+function items() {
+  const { notes, folders } = S.lib, all = sorted(notes), of = n => ({ key: 'n:' + n.id, n }), fold = f => ({ key: 'f:' + f.id, f }), doc = d => ({ key: 'd:' + d.id, d });
+  const q = find.trim().toLowerCase();
+  if (q) return all.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text)].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q)).map(doc));
+  if (nav.folder) return all.filter(n => n.folder === nav.folder).map(of).concat(recent().filter(f => f.folder === nav.folder).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(doc));
+  switch (nav.shelf) {
+    case 'Notes': return all.filter(n => n.kind === 'Text' || n.kind === 'Map').map(of);
+    case 'Todo': return all.filter(n => n.kind === 'List').map(of);
+    case 'Audio': return all.filter(n => n.kind === 'Voice').map(of);
+    case 'Folders': return folders.map(fold);
+    case 'Pdfs': { const list = pdfs(); return list.length ? [{ key: 'files' }, { key: 'pdf' }, ...list.map(doc)] : []; }
+    case 'Images': return pictures().map(p => ({ key: 'p:' + p.name, p }));
+    default: {
+      const out = all.filter(n => !n.folder).map(of), pics = pictures();
+      const put = (at, ...x) => out.splice(Math.min(at, out.length), 0, ...x), rows = recent();
+      if (!all.length && !folders.length && !rows.length) return [];
+      // the phone's places for them: Recent second, Files fourth, the pictures after it, Pdf seventh
+      if (rows.length) put(1, { key: 'recent', rows });
+      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); put(2, ...folders.map(fold));
+      return out;
+    }
+  }
+}
+export const pictures = () => sorted(S.lib.notes).filter(n => n.images?.length && !locked(n)).sort((a, b) => b.updated - a.updated).flatMap(n => n.images.map(name => ({ n, name })));
+const orderKey = () => (nav.folder ? 'folder_' + nav.folder : nav.shelf);
+/** The owner's own order, with anything new in front. */
+function inOrder(list) {
+  const saved = find ? null : prefs.order[orderKey()];
+  if (!saved) return list;
+  const at = new Map(saved.map((k, i) => [k, i]));
+  return [...list.filter(x => !at.has(x.key)), ...list.filter(x => at.has(x.key)).sort((a, b) => at.get(a.key) - at.get(b.key))];
+}
+
+// ---- cards ---------------------------------------------------------------------------------------
+const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
+/** Java's String.hashCode, so a folder wears the same colour here as on the phone. */
+const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
+function card(it) {
+  const files = () => go({ page: 'files', folder: '' });
+  const e = it.d ? open(docCard(it.d, toneOf(it.d.id)), it.d.name, () => openIt(it.d)) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
+    : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
+  e.dataset.key = it.key;
+  if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
+  return e;
+}
+const open = (e, label, act) => {
+  Object.assign(e, { tabIndex: 0, ariaLabel: label }); e.setAttribute('role', 'button');
+  e.addEventListener('click', () => { if (!dragged) act(); });
+  e.addEventListener('keydown', k => { if (k.target === e && (k.key === 'Enter' || k.key === ' ')) { k.preventDefault(); act(); } });
+  return e;
+};
+const pinMark = n => n.pinned && h('span', { className: 'pinned', title: 'Pinned' }, icon('pin', 14));
+function noteCard(n) {
+  const name = faceOf(n), show = () => go({ note: n.id });
+  if (locked(n)) return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'Locked'), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
+  if (n.kind === 'Voice') return voiceCard(n);
+  if (n.kind === 'List') {
+    const all = (n.items || []).filter(i => i.text.trim()), pills = all.slice(0, 4).map(i => h('button', { className: 'check' + (i.done ? ' done' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (!dragged) tick(n.id, i.id); } },
+      h('i', {}, i.done && icon('check', 14)), h('span', {}, i.text)));
+    return open(h('article', { className: 'card list t-sage' }, h('h3', {}, titleOf(n)), pills, all.length > 4 && h('p', { className: 'more' }, `${all.length - 4} more`), !all.length && h('p', { className: 'more' }, 'Nothing on it yet'), pinMark(n)), name, show);
+  }
+  if (n.kind === 'Map') {
+    const well = h('div', { className: 'well' });
+    requestAnimationFrame(() => { if (well.clientWidth) well.append(mapPicture(readMap(n.map), well.clientWidth, 92, isDark())); });
+    return open(h('article', { className: 'card map t-lavender' }, h('small', {}, icon('list-tree', 14), 'Mind map'), well, h('h3', {}, name), pinMark(n)), name, show);
+  }
+  const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 400);
+  return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
+}
+const TEXTURE = [0.94, 1, 0.9, 1, 0.96, 1, 0.92];
+export function voiceCard(n) {
+  const w = n.wave?.length ? n.wave : [0.5], bars = Array.from({ length: 15 }, (_, i) => {
+    const v = w[Math.min(w.length - 1, Math.floor((i + 0.5) / 15 * w.length))];
+    return h('i', { style: `height:${46 * (0.26 + 0.74 * Math.sqrt(Math.sin(Math.PI * (i + 0.5) / 15))) * TEXTURE[i % 7] * (0.78 + 0.22 * v)}px` });
+  });
+  const e = h('article', { className: 'card voice', data: { voice: n.id } }, h('header', {}, h('b', { className: 'play' }), h('span', {}, titleOf(n)), h('small', {}, clock(n.duration || 0))), h('div', { className: 'bars' }, bars), pinMark(n));
+  open(e, 'Play ' + titleOf(n), () => play(n.id)); showPlaying(e);
+  return e;
+}
+function showPlaying(e) {
+  const mine = playing.id === e.dataset.voice;
+  e.classList.toggle('on', mine && playing.on); e.classList.toggle('busy', mine);
+  e.querySelectorAll('.bars i').forEach((b, i) => b.classList.toggle('past', mine && (i + 0.5) / 15 <= playing.at));
+}
+addEventListener('voiceplay', () => document.querySelectorAll('[data-voice]').forEach(showPlaying));
+function folderCard(f) {
+  return open(h('article', { className: `card folder t-${toneOf(f.id)}` }, glyph(f, f.icon?.includes('.') ? 64 : 56), h('h3', {}, f.name), h('small', {}, count([...S.lib.notes, ...S.lib.files].filter(n => n.folder === f.id).length, 'item', 'items'))), f.name, () => go({ folder: f.id }));
+}
+const chip = (label, name, act) => h('button', { className: 'photochip', onclick: e => { e.stopPropagation(); if (!dragged) act(); } }, name && icon(name, 16), label);
+function highlights(pics) {
+  const first = pics[0], all = () => swap({ shelf: 'Images' });
+  return open(h('article', { className: 'card stack' }, h('div', { className: 'behind t-peach' }), h('div', { className: 'behind t-blush' }), h('div', { className: 'front' }, photo(first.name), h('header', {}, h('b', {}, 'Highlights'), h('small', {}, shortDate(first.n.updated))),
+    h('footer', {}, pics.length > 1 && chip('+' + (pics.length - 1), '', all), chip('Photos', 'images', all)))), 'Highlights', () => go({ note: first.n.id }));
+}
+const pictureCard = p => open(h('article', { className: 'card picture' }, photo(p.name), h('header', {}, h('b', {}, titleOf(p.n)), h('small', {}, shortDate(p.n.updated)))), titleOf(p.n), () => go({ note: p.n.id }));
+
+// ---- menus -----------------------------------------------------------------------------------------
+export function noteMenu(id, at) {
+  const n = note(id), lock = locked(n), voice = n.kind === 'Voice';
+  menu(at, [
+    voice && !lock && ['Rename', 'pencil', () => nameVoice(id)],
+    voice && !lock && ['Save to Downloads', 'file-down', () => exportVoice(n)],
+    [n.pinned ? 'Unpin' : 'Pin to the top', 'pin', () => patch(id, { pinned: !note(id).pinned })],
+    ['Move to folder', 'folder-open', () => pickFolder(id, at)],
+    !voice && ['Open', 'external-link', () => go({ note: id })],
+    !lock && n.images?.length > 0 && ['Edit picture', 'sliders-horizontal', () => go({ note: id, photo: n.images[0] })],
+    ['Delete', 'trash-2', () => dropNote(id), { danger: true }],
+  ]);
+}
+export async function exportVoice(n) { try { saveAs(await url(n.audio), `${titleOf(n)}.${n.audio.split('.').pop()}`); } catch { toast('This recording isn’t in Drive yet. Open Artefact on your phone to send it.'); } }
+export const nameVoice = id => askText({ title: 'Name this voice note', name: 'mic', tint: candy.Grape, value: note(id).title, hint: 'Name', empty: true, go: v => patch(id, { title: v }) });
+export function dropNote(id) {
+  const n = note(id);
+  if (!n) return;
+  if (nav.note === id) back();
+  toast(`“${faceOf(n)}” deleted`, 'Undo', removeNote(id));
+}
+export function pickFolder(id, at) {
+  const here = note(id).folder, put = f => { move(id, f.id); toast(`Moved to ${f.name}`); };
+  menu(at, [...S.lib.folders.map(f => [f.name, '', () => put(f), { glyph: glyph(f, 24), ticked: f.id === here }]), ['New folder…', 'folder-plus', () => nameFolder(null, put)], here && ['Take out of folder', 'file-output', () => move(id, '')]]);
+}
+export function nameFolder(f, then) {
+  askText({ title: f ? 'Rename' : 'New folder', name: f ? 'pencil' : 'folder-plus', tint: f ? candy.Grape : candy.Lime, value: f?.name, hint: 'Folder name', yes: f ? 'Done' : 'Create', go: v => {
+    if (f) return changeFolder(f.id, { name: v });
+    const made = addFolder(v);
+    if (then) then(made); else go({ page: 'desk', folder: made.id });
+  } });
+}
+export function folderMenu(id, at) {
+  const f = folderOf(id), inside = nav.folder === id, make = kind => () => newNote(kind, { folder: id });
+  menu(at, [
+    ...(inside ? [['New note', 'square-pen', make('Text')], ['To-do list', 'list-checks', make('List')], ['Mind map', 'list-tree', make('Map')]] : [['Open', 'folder-open', () => go({ folder: id })]]),
+    ['Rename', 'pencil', () => nameFolder(f)], ['Change icon', 'palette', () => folderIcon(f)],
+    ['Delete folder', 'trash-2', () => dialog({ title: 'Delete this folder?', name: 'folder', danger: true, body: `What’s in ${f.name} goes back to the desk. Nothing in it is deleted.`, yes: 'Delete', go: () => { if (nav.folder === id) back(); removeFolder(id); } }), { danger: true }],
+  ]);
+}
+function folderIcon(f) {
+  const d = sheet('Folder icon', f.name, [
+    h('div', { className: 'emoji' }, ICONS.map(i => h('button', { ariaLabel: 'Icon ' + i, ariaPressed: String(f.icon === i), onclick: () => { changeFolder(f.id, { icon: i }); d.close(); } }, i))),
+    h('button', { className: 'row', onclick: async () => {
+      const [file] = await pickFiles('image/*');
+      if (!file) return;
+      try { changeFolder(f.id, { icon: keepMedia((await shrink(file, 640)).blob, 'jpg') }); d.close(); } catch { toast(`“${file.name}” can’t be opened as a photo. Try a JPG or PNG.`); }
+    } }, h('i', { style: `--c:${candy.Tangerine}` }, icon('image-plus', 19)), h('span', {}, 'Choose a picture'))]);
+}
+
+// ---- holding and dragging a card -------------------------------------------------------------------
+/** Right-click or hold for its menu; drag (with the mouse, or after a hold) to put it somewhere else. */
+function hold(e, show) {
+  e.addEventListener('contextmenu', x => { x.preventDefault(); if (show && !menuOpen() && x.pointerType !== 'touch' && !dragged) show({ x: x.clientX, y: x.clientY }); });
+  e.addEventListener('keydown', x => { if (show && (x.key === 'ContextMenu' || (x.shiftKey && x.key === 'F10'))) { x.preventDefault(); show(e); } });
+  e.addEventListener('pointerdown', p => {
+    if (p.button) return;
+    const touch = p.pointerType !== 'mouse', x0 = p.clientX, y0 = p.clientY, box = e.parentElement?.closest('.cards');
+    let armed = !touch, ghost = null, timer = touch ? setTimeout(() => { armed = true; e.classList.add('held'); navigator.vibrate?.(12); }, 420) : 0, keys = [];
+    dragged = false;
+    const still = t => { if (armed && touch) t.preventDefault(); };
+    const moved = m => {
+      const dx = m.clientX - x0, dy = m.clientY - y0;
+      if (!ghost) {
+        if (Math.hypot(dx, dy) < 8) return;
+        if (!armed || !box || find) return stop();
+        dragged = true;
+        const r = e.getBoundingClientRect();
+        ghost = e.cloneNode(true);
+        // a canvas's picture doesn't come with its copy
+        ghost.querySelectorAll('canvas').forEach((c, i) => c.getContext('2d').drawImage(e.querySelectorAll('canvas')[i], 0, 0));
+        ghost.className += ' ghost'; ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+        document.body.append(ghost); e.classList.add('lifted'); document.body.classList.add('dragging');
+        keys = cards.map(c => c.dataset.key);
+      }
+      ghost.style.translate = `${dx}px ${dy}px`;
+      const over = document.elementsFromPoint(m.clientX, m.clientY).map(x => x.closest?.('.card')).find(x => x && x !== e && x !== ghost && box.contains(x));
+      if (over && !over.dataset.moving) {
+        const from = keys.indexOf(e.dataset.key), to = keys.indexOf(over.dataset.key);
+        keys.splice(to, 0, ...keys.splice(from, 1)); shuffle(keys);
+      }
+      const s = $('#screen'), edge = 70;
+      if (m.clientY < edge) s.scrollTop -= 10; else if (m.clientY > innerHeight - edge) s.scrollTop += 10;
+    };
+    const stop = () => {
+      clearTimeout(timer); e.classList.remove('held', 'lifted'); document.body.classList.remove('dragging');
+      removeEventListener('pointermove', moved); removeEventListener('pointerup', up); removeEventListener('pointercancel', stop); removeEventListener('touchmove', still);
+      if (ghost) { ghost.remove(); ghost = null; setPref({ order: { ...prefs.order, [orderKey()]: keys } }); }
+      setTimeout(() => { dragged = false; });
+    };
+    const up = () => { const ask = touch && armed && !ghost && show; if (ask) dragged = true; stop(); if (ask) show(e); };
+    addEventListener('pointermove', moved); addEventListener('pointerup', up); addEventListener('pointercancel', stop); addEventListener('touchmove', still, { passive: false });
+  });
+}
+let cards = [];
+/** Cards into columns, each going where there is most room, as the phone lays them. */
+function layCards() {
+  const box = $('#cards');
+  if (!box || !cards.length) return;
+  const n = innerWidth < 600 ? 2 : Math.max(2, Math.floor((box.clientWidth + 12) / 272)), cols = Array.from({ length: Math.min(n, 8) }, () => h('div', { className: 'col' }));
+  box.replaceChildren(...cols);
+  const tall = cols.map(() => 0);
+  for (const c of cards) { const i = tall.indexOf(Math.min(...tall)); cols[i].append(c); tall[i] += c.offsetHeight + 12; }
+}
+function shuffle(keys) {
+  const was = new Map(cards.map(c => [c, c.getBoundingClientRect()]));
+  cards.sort((a, b) => keys.indexOf(a.dataset.key) - keys.indexOf(b.dataset.key)); layCards();
+  for (const c of cards) {
+    const a = was.get(c), b = c.getBoundingClientRect();
+    if (a.left === b.left && a.top === b.top) continue;
+    c.dataset.moving = '1';
+    c.animate([{ translate: `${a.left - b.left}px ${a.top - b.top}px` }, { translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.32,.72,0,1)' }).finished.finally(() => { delete c.dataset.moving; });
+  }
+}
+let width = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; layCards(); } });
+
+// ---- the screen ------------------------------------------------------------------------------------
+export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
+const places = () => [
+  ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
+  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Settings', 'settings', () => go({ settings: true })],
+];
+async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
+export function openSearch() {
+  if (nav.page !== 'desk' || $('#find')) return $('#find input')?.focus();
+  const i = h('input', { type: 'search', value: find, placeholder: 'Search', ariaLabel: 'Search notes and files', oninput: e => { find = e.target.value; drawCards(); }, onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } } });
+  const shut = () => { find = ''; $('#find').remove(); drawCards(); };
+  $('.desktop .title').after(h('div', { id: 'find', className: 'glass' }, icon('search', 18), i, h('button', { ariaLabel: 'Close search', onclick: shut }, icon('x', 18))));
+  i.focus();
+}
+/** Builds the desk, or a folder's page. */
+export function deskScreen() {
+  const f = nav.folder && folderOf(nav.folder), shelf = nav.shelf;
+  find = '';
+  const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 40, 20);
+  const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
+  const screen = h('div', { className: 'page desktop' },
+    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 40, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), more),
+    h('h1', { className: `title ${f ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : SHELVES[shelf][1]),
+    !f && h('nav', { className: 'chips', ariaLabel: 'Shelves' }, Object.entries(SHELVES).map(([k, [label]]) => lens(h('button', { className: 'chip glass' + (k === shelf ? ' on' : ''), ariaCurrent: k === shelf ? 'page' : null, onclick: () => { if (k !== nav.shelf) swap({ shelf: k }); } }, label)))),
+    h('div', { id: 'cards', className: 'cards' }));
+  return screen;
+}
+export function drawCards(rise) {
+  const box = $('#cards');
+  if (!box) return;
+  if (nav.folder && !folderOf(nav.folder)) return back();
+  if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;
+  const list = inOrder(items()), focus = document.activeElement?.closest?.('.card')?.dataset.key;
+  cards = list.map(card);
+  if (rise) cards.forEach((c, i) => { c.classList.add('rise'); c.style.animationDelay = Math.min(i, 12) * 35 + 'ms'; c.addEventListener('animationend', () => c.classList.remove('rise'), { once: true }); });
+  if (cards.length) layCards(); else box.replaceChildren(nothing());
+  if (focus) cards.find(c => c.dataset.key === focus)?.focus({ preventScroll: true });
+}
+function nothing() {
+  if (S.status === 'loading') return h('div', { className: 'empty' }, h('p', {}, STATUS.loading));
+  if (find) return h('div', { className: 'empty' }, h('h2', {}, 'Nothing found'), h('p', {}, `Nothing here has “${find}” in it.`));
+  const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf];
+  return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));
+}
+/** A word at the top only when something needs doing: saved is what's expected. */
+export function drawState() {
+  const b = $('#state');
+  if (!b) return;
+  b.hidden = !['failed', 'signin', 'newer'].includes(S.status); b.textContent = STATUS[S.status];
+}
+
+// ---- the dock --------------------------------------------------------------------------------------
+let fan = false;
+const FAN = () => [
+  ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
+  ['Photo note', 'camera', candy.Bubblegum, photoNote], ['New folder', 'folder-plus', candy.Lime, () => nameFolder()],
+  ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, photosToPdf],
+];
+async function photoNote() { const files = await pickFiles('image/*', true); if (files.length) { const n = add('Text', { folder: nav.page === 'desk' ? nav.folder : '' }); await addPhotos(n.id, files); go({ note: n.id }); } }
+export async function addPhotos(id, files) {
+  for (const f of files) {
+    try { const { blob } = await shrink(f), name = keepMedia(blob, 'jpg'); if (!note(id)) return; patch(id, { images: [...(note(id).images || []), name] }); }
+    catch { toast(`“${f.name}” can’t be opened as a photo. Try a JPG or PNG.`); }
+  }
+}
+export function setFan(on) { if (fan !== on) { fan = on; drawDock(); if (on) $('.fan button')?.focus({ preventScroll: true }); } }
+export const fanOpen = () => fan;
+export function drawDock() {
+  const box = $('#dock'), rec = recording(), here = !nav.note && !nav.settings && !nav.file && !nav.tool && ['desk', 'thoughts', 'files', 'tools'].includes(nav.page) && !!S.account;
+  box.hidden = !here && !rec;
+  if (!here) fan = false;
+  if (rec) {
+    const bars = Array.from({ length: 22 }, () => h('i')), time = h('time', {}, '0:00');
+    const beat = () => { const v = rec.levels.slice(-22); time.textContent = clock(Date.now() - rec.since); bars.forEach((b, i) => { b.style.height = 4 + 30 * (v[v.length - 22 + i] || 0) + 'px'; }); };
+    const bar = h('div', { className: 'dock glass' }, h('button', { className: 'sub', ariaLabel: 'Cancel recording', title: 'Cancel', onclick: () => rec.cancel() }, icon('x', 22)), h('b', { className: 'live' }), time, h('div', { className: 'livewave', ariaHidden: 'true' }, bars),
+      h('button', { className: 'stop', ariaLabel: 'Stop recording', title: 'Stop', onclick: () => rec.stop() }, h('i')));
+    const tickOn = () => { if (!bar.isConnected) return removeEventListener('voicebeat', tickOn); beat(); };
+    addEventListener('voicebeat', tickOn);
+    return box.replaceChildren(lens(bar));
+  }
+  const acts = FAN(), shut = () => setFan(false);
+  if (box.querySelector('.plus') && !fan) { const old = box.querySelector('.fan'); if (old) { old.classList.add('out'); } }
+  const plus = box.querySelector('.plus') || h('button', { className: 'plus', ariaLabel: 'Create', onclick: () => setFan(!fan) }, icon('plus', 28));
+  plus.ariaExpanded = String(fan);
+  if (!plus.isConnected) box.replaceChildren(lens(h('div', { className: 'dock glass' }, plus, h('button', { className: 'mic', ariaLabel: 'Record a voice note', title: 'Record a voice note', onclick: record }, icon('mic', 24)))));
+  box.querySelectorAll('.fan,.scrim').forEach(x => { if (fan) x.remove(); else { x.classList.add('out'); setTimeout(() => x.remove(), 220); } });
+  if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan', role: 'menu' }, acts.map(([label, name, colour, act], i) =>
+    h('button', { role: 'menuitem', style: `animation-delay:${(acts.length - 1 - i) * 26}ms`, onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 20)), label))));
+}
+addEventListener('namevoice', e => { if (note(e.detail)) nameVoice(e.detail); });

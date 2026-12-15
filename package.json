@@ -1,0 +1,1 @@
+{ "name": "dingo", "private": true, "license": "MIT", "author": "Musah Abubakar Sadik - Joe Vardy, Techloom Ghana", "type": "module", "scripts": { "test": "node --test tests/*.test.js", "start": "node serve.mjs" } }

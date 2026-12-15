@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decode, emptyLibrary, encode, LIBRARY, mediaNames, merge, same, syncOnce } from '../app/js/sync.js';
+import { Drive, MemoryDrive } from '../app/js/drive.js';
+
+const note = (id, updated, more = {}) => ({ id, kind: 'Text', title: id, body: '', created: 1, updated, ...more });
+const lib = (more = {}) => ({ ...emptyLibrary(), ...more });
+const device = (l = emptyLibrary()) => { let s = l; return { get: () => s, set: v => { s = v; }, media: new Map() }; };
+const ids = d => d.get().notes.map(n => n.id).sort();
+
+test('the later edit wins, whichever side it is on', () => {
+  const a = lib({ notes: [note('n', 5, { body: 'old' })] }), b = lib({ notes: [note('n', 9, { body: 'new' })] });
+  assert.equal(merge(a, b).notes[0].body, 'new'); assert.equal(merge(b, a).notes[0].body, 'new');
+});
+test('a delete beats earlier edits, and a later edit beats the delete', () => {
+  const gone = lib({ deletedNotes: { n: 7 } });
+  assert.equal(merge(gone, lib({ notes: [note('n', 6)] })).notes.length, 0);
+  assert.equal(merge(gone, lib({ notes: [note('n', 8)] })).notes.length, 1);
+});
+test('a move on one device and an edit on the other are both kept', () => {
+  const f = [{ id: 'f', name: 'School', icon: '📁', created: 1 }];
+  const moved = lib({ folders: f, notes: [note('n', 5, { folder: 'f', moved: 6 })] });
+  const edited = lib({ folders: f, notes: [note('n', 9, { body: 'x', folder: '' })] });
+  for (const m of [merge(moved, edited), merge(edited, moved)]) { assert.equal(m.notes[0].folder, 'f'); assert.equal(m.notes[0].body, 'x'); }
+});
+test('deleting a folder keeps its notes', () => {
+  const a = lib({ folders: [{ id: 'f', name: 'F', created: 1 }], notes: [note('n', 2, { folder: 'f' })] });
+  const m = merge(a, lib({ deletedFolders: { f: 3 } }));
+  assert.equal(m.folders.length, 0); assert.equal(m.notes[0].folder, '');
+});
+test('two devices settle on the same notes, through creates, edits and deletes', async () => {
+  const drive = new MemoryDrive(), phone = device(lib({ notes: [note('a', 1), note('b', 1)] })), web = device();
+  await syncOnce(drive, phone); await syncOnce(drive, web);
+  assert.deepEqual(ids(web), ['a', 'b']);
+  web.set({ ...web.get(), notes: [note('a', 10, { body: 'web' }), note('c', 10)], deletedNotes: { b: 10 } });
+  phone.set({ ...phone.get(), notes: [...phone.get().notes, note('d', 11)] });
+  await syncOnce(drive, web); await syncOnce(drive, phone); await syncOnce(drive, web);
+  assert.deepEqual(ids(phone), ['a', 'c', 'd']); assert.ok(same(phone.get(), web.get()));
+});
+test('a write that crosses another is merged, not lost', async () => {
+  const drive = new MemoryDrive(), web = device(lib({ notes: [note('w', 1)] }));
+  await syncOnce(drive, device(lib({ notes: [note('a', 1)] })));
+  const list = drive.list.bind(drive); let calls = 0;
+  drive.list = async () => {
+    if (++calls === 2) { const f = [...drive.files.values()][0]; await drive.update(f.id, new Blob([encode(lib({ notes: [note('a', 1), note('p', 2)] }))])); }
+    return list();
+  };
+  await syncOnce(drive, web);
+  assert.deepEqual(decode(await drive.text('f1')).notes.map(n => n.id).sort(), ['a', 'p', 'w']);
+});
+test('two first backups made at once become one', async () => {
+  const drive = new MemoryDrive();
+  for (const id of ['a', 'b']) await drive.create(LIBRARY, new Blob([encode(lib({ notes: [note(id, 1)] }))]));
+  const web = device(); await syncOnce(drive, web);
+  assert.deepEqual(ids(web), ['a', 'b']); assert.equal((await drive.list()).length, 1);
+});
+test('nothing changed means nothing written', async () => {
+  const drive = new MemoryDrive(), d = device(lib({ notes: [note('a', 1)] }));
+  await syncOnce(drive, d); await syncOnce(drive, d);
+  assert.equal((await drive.list())[0].version, 1);
+});
+test('a file that cannot be read is never written over', async () => {
+  for (const bad of ['oops', '{"format":"artefact-cloud","version":99}', '{"format":"else"}']) {
+    const drive = new MemoryDrive(); await drive.create(LIBRARY, new Blob([bad]));
+    await assert.rejects(syncOnce(drive, device(lib({ notes: [note('a', 1)] }))));
+    assert.equal(await drive.text('f1'), bad);
+  }
+});
+test('photos go up before the note, and unused ones wait a day', async () => {
+  const drive = new MemoryDrive(), d = device(lib({ notes: [note('a', 1, { images: ['p.jpg', '../x.jpg'] })] }));
+  d.media.set('p.jpg', new Blob(['jpg']));
+  await syncOnce(drive, d);
+  assert.deepEqual((await drive.list()).map(f => f.name), ['media-p.jpg', LIBRARY]); assert.equal(d.media.size, 0);
+  assert.deepEqual([...mediaNames(d.get())], ['p.jpg']);
+  d.set({ ...d.get(), notes: [], deletedNotes: { a: 5 } });
+  await syncOnce(drive, d); assert.equal((await drive.list()).length, 2);
+  drive.files.get('f1').modifiedTime = '2020-01-01T00:00:00Z';
+  await syncOnce(drive, d); assert.deepEqual((await drive.list()).map(f => f.name), [LIBRARY]);
+});
+test('Drive requests stay in the hidden folder and report refusals', async () => {
+  const calls = [];
+  const drive = new Drive('t', async (url, o) => { calls.push([url, o]); return url.includes('/bad') ? new Response('', { status: 401 }) : new Response('{"files":[]}'); });
+  await drive.list(); await drive.create('x', new Blob(['hi'], { type: 'text/plain' })); await drive.update('a/b', new Blob(['y']));
+  assert.match(calls[0][0], /spaces=appDataFolder/); assert.equal(calls[0][1].headers.Authorization, 'Bearer t');
+  assert.match(await calls[1][1].body.text(), /"parents":\["appDataFolder"\]/); assert.match(calls[2][0], /a%2Fb/);
+  await assert.rejects(drive.text('bad'), e => e.status === 401);
+});
+
+test('the look chosen last wins, and its picture is kept', () => {
+  const a = { ...emptyLibrary(), look: { wallpaper: 'Ember', updated: 5 } }, b = { ...emptyLibrary(), look: { wallpaper: 'Custom', pictureName: 'p.jpg', updated: 9 } };
+  assert.equal(merge(a, b).look.wallpaper, 'Custom'); assert.equal(merge(b, a).look.wallpaper, 'Custom');
+  assert.equal(merge(a, emptyLibrary()).look.wallpaper, 'Ember');
+  assert.ok(mediaNames(b).has('p.jpg')); assert.equal(decode(encode(a)).look.wallpaper, 'Ember');
+  assert.equal('look' in merge(emptyLibrary(), emptyLibrary()), false);
+});
+
+test('files merge like notes, keep their bytes, and leave a deleted folder', () => {
+  const f = (id, updated, more) => ({ id, name: id + '.pdf', media: id + '.pdf', updated, ...more });
+  const a = { ...emptyLibrary(), files: [f('a', 5, { name: 'new.pdf', opened: 1 }), f('b', 2)] }, b = { ...emptyLibrary(), files: [f('a', 3, { opened: 9 }), f('c', 1, { folder: 'x' })], deletedFiles: { b: 2 }, deletedFolders: { x: 1 } };
+  const m = merge(a, b);
+  assert.deepEqual(m.files.map(x => x.id).sort(), ['a', 'c']);
+  assert.equal(m.files.find(x => x.id === 'a').name, 'new.pdf'); assert.equal(m.files.find(x => x.id === 'a').opened, 9);
+  assert.equal(m.files.find(x => x.id === 'c').folder, ''); assert.ok(mediaNames(m).has('a.pdf')); assert.deepEqual(decode(encode(m)).files.length, 2);
+});
+test('a big file goes up through an upload session, only to Google', async () => {
+  const calls = [], go = place => new Drive('t', async (url, o) => { calls.push([url, o]); return new Response('{}', { headers: o.method === 'POST' ? { Location: place } : {} }); });
+  await go('https://www.googleapis.com/upload/session').create('big', new Blob([new Uint8Array(5_000_001)]));
+  assert.match(calls[0][0], /uploadType=resumable/); assert.equal(calls[1][1].method, 'PUT'); assert.equal(calls[1][1].body.size, 5_000_001);
+  await assert.rejects(go('https://evil.example/x').create('big', new Blob([new Uint8Array(5_000_001)])));
+});

@@ -1,0 +1,31 @@
+Dingo
+Copyright (c) 2026 Musah Abubakar Sadik - Joe Vardy, Techloom Ghana
+
+Dingo is a modified, web version of Artefact (https://github.com/ArtefactApp/Artefact),
+Copyright (c) 2026 Chethan616, MIT OR Apache-2.0. The design, words, sky and Liquid wallpapers
+come from Artefact. Dingo rewrote the app for the browser and added Google sign-in, sync with
+Google Drive, its own name and logo, and the Opal, Lagoon, Ember, Bloom and Meadow themes.
+Dingo is not made or endorsed by the Artefact team.
+
+Artefact is itself a modified version of PdfCraft for Android
+(https://github.com/artcraft-android/pdfcraft-android) by the ArtCraft Team, built on PdfCraft
+(https://github.com/storytold/pdfcraft) by storytold and the PdfCraft contributors. Artefact also
+uses storytold's WordCraft, DeckCraft, GridCraft and LightCraft. Dingo does not include those
+document engines. Artefact's own notice is kept whole in app/assets/licences/NOTICE-artefact.txt.
+
+Used in Dingo
+- Liquid glass: after AndroidLiquidGlass by Kyant0 (https://github.com/Kyant0/AndroidLiquidGlass),
+  Apache-2.0, re-implemented for the web.
+- Mascots: body outlines from bot-avatars by Jakub Antalik (Libraries.dev), MIT.
+- Icons: Lucide (https://lucide.dev), ISC, Copyright (c) 2026 Lucide Icons and Contributors.
+- PDFs: PDF.js by Mozilla and contributors (https://github.com/mozilla/pdf.js), Apache-2.0, with its
+  bundled character maps, fonts and image decoders under the licences kept beside them in app/vendor;
+  pdf-lib by Andrew Dillon (https://github.com/Hopding/pdf-lib), MIT, which includes pako and tslib.
+- QR codes: jsQR by Cozmo (https://github.com/cozmo/jsQR), Apache-2.0; qrcode-generator by Kazuhiko
+  Arase (https://github.com/kazuhikoarase/qrcode-generator), MIT.
+- Fonts, each under the SIL Open Font License 1.1: Outfit (The Outfit Project Authors), Plus Jakarta
+  Sans (The Plus Jakarta Sans Project Authors), Fraunces (The Fraunces Project Authors), DM Serif
+  Display (Colophon Foundry), Doto (The Doto Project Authors), Bricolage Grotesque (The Bricolage
+  Grotesque Project Authors).
+
+Licence texts are in app/assets/licences. Google and Google Drive are trademarks of Google LLC.

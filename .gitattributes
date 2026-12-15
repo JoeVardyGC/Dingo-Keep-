@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ttf binary
+*.wasm binary
+*.bcmap binary
+*.pfb binary
+*.pdf binary
+app/vendor/** -text

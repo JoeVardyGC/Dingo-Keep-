@@ -1,0 +1,115 @@
+// The notes' format in Drive and the rules two devices meet by. The phone app follows the same
+// rules (cloud/CloudBackup.kt, CloudFormat.merge): change both together.
+export const LIBRARY = 'library.json';
+export const MEDIA = 'media-';
+const FORMAT = 'artefact-cloud', VERSION = 1, DAY = 86_400_000;
+
+export const emptyLibrary = () => ({ notes: [], folders: [], files: [], locked: [], deletedNotes: {}, deletedFolders: {}, deletedFiles: {} });
+const list = v => (Array.isArray(v) ? v : []);
+const times = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).map(([k, t]) => [k, Number(t) || 0]));
+
+/** Reads library.json. Throws rather than guess: a file that can't be read must never be written over. */
+export function decode(text) {
+  const o = JSON.parse(text);
+  if (o.format !== FORMAT) throw new Error('not-a-backup');
+  if (o.version > VERSION) throw new Error('newer-version');
+  return {
+    notes: list(o.notes).filter(n => n && n.id), folders: list(o.folders).filter(f => f && f.id),
+    files: list(o.files).filter(f => f && f.id), deletedFiles: times(o.deletedFiles),
+    locked: list(o.locked).map(String), deletedNotes: times(o.deletedNotes), deletedFolders: times(o.deletedFolders),
+    ...(o.look && typeof o.look === 'object' ? { look: o.look } : {}),
+  };
+}
+
+export const encode = (lib, savedAt = Date.now()) => JSON.stringify({ format: FORMAT, version: VERSION, savedAt, ...lib });
+
+const latest = (a, b) => { const out = { ...a }; for (const [id, t] of Object.entries(b)) out[id] = Math.max(out[id] || 0, t); return out; };
+const changed = f => f.updated || f.created || 0;
+
+/**
+ * Two copies of the notes as one. For each note the later edit wins, and its folder is the later
+ * move's; a delete wins over any edit made before it. On a tie `theirs` (what Drive holds) wins,
+ * so every device settles on the same answer.
+ */
+export function merge(mine, theirs) {
+  const deletedNotes = latest(mine.deletedNotes, theirs.deletedNotes);
+  const deletedFolders = latest(mine.deletedFolders, theirs.deletedFolders);
+  const join = (a, b, pick) => {
+    const other = new Map(b.map(x => [x.id, x]));
+    const out = a.map(x => { const y = other.get(x.id); other.delete(x.id); return y ? pick(x, y) : x; });
+    return out.concat([...other.values()]);
+  };
+  const folders = join(mine.folders, theirs.folders, (a, b) => (changed(a) > changed(b) ? a : b))
+    .filter(f => !(deletedFolders[f.id] >= changed(f)));
+  const here = new Set(folders.map(f => f.id));
+  const notes = join(mine.notes, theirs.notes, (a, b) => {
+    const base = (a.updated || 0) > (b.updated || 0) ? a : b;
+    const move = (a.moved || 0) > (b.moved || 0) ? a : b;
+    return { ...base, folder: move.folder || '', moved: move.moved || 0 };
+  }).filter(n => !(deletedNotes[n.id] >= (n.updated || 0)))
+    // a note in a deleted folder goes back to the desk
+    .map(n => (n.folder && !here.has(n.folder) && deletedFolders[n.folder] ? { ...n, folder: '' } : n));
+  const deletedFiles = latest(mine.deletedFiles, theirs.deletedFiles);
+  const files = join(mine.files, theirs.files, (a, b) => ({ ...(changed(a) > changed(b) ? a : b), opened: Math.max(a.opened || 0, b.opened || 0) }))
+    .filter(f => !(deletedFiles[f.id] >= changed(f)))
+    .map(f => (f.folder && !here.has(f.folder) && deletedFolders[f.folder] ? { ...f, folder: '' } : f));
+  const ids = new Set(notes.map(n => n.id));
+  const look = (mine.look?.updated || 0) > (theirs.look?.updated || 0) ? mine.look : theirs.look;
+  return { ...(look ? { look } : {}), notes, folders, files, deletedFiles, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
+}
+
+const tidy = v => (Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== '' && v[k] !== 0).map(k => [k, tidy(v[k])])) : v);
+const print = lib => JSON.stringify(tidy({ ...lib, notes: Object.fromEntries(lib.notes.map(n => [n.id, n])), folders: Object.fromEntries(lib.folders.map(f => [f.id, f])), files: Object.fromEntries(lib.files.map(f => [f.id, f])), locked: [...lib.locked].sort() }));
+/** Whether two copies hold the same notes, whatever their order. */
+export const same = (a, b) => print(a) === print(b);
+
+export const plainName = n => typeof n === 'string' && n !== '' && n !== '.' && n !== '..' && !/[\\/]/.test(n) && !n.endsWith('.part');
+/** The pictures and recordings the notes use. */
+export function mediaNames(lib) {
+  const out = new Set();
+  for (const n of lib.notes) { list(n.images).forEach(i => out.add(i)); if (n.audio) out.add(n.audio); }
+  for (const f of lib.folders) if (f.icon?.includes('.')) out.add(f.icon);
+  for (const f of list(lib.files)) if (f.media) out.add(f.media);
+  if (lib.look?.pictureName) out.add(lib.look.pictureName);
+  return new Set([...out].filter(plainName));
+}
+
+const stamp = files => files.map(f => f.id + ':' + f.version).join();
+
+/**
+ * One round with Drive: take in what others changed, then send what this device changed.
+ * `state.get()` / `state.set(lib)` is this device's copy, `state.media` its new files (name → Blob).
+ * Drive can't refuse a write that crossed another's, so the file's version is checked just before
+ * writing, and a lost change is simply sent again next round: the rules give the same answer each time.
+ */
+export async function syncOnce(drive, state) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const files = (await drive.list()).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const held = files.filter(f => f.name === LIBRARY);
+    let theirs = null;
+    for (const f of held) { const lib = decode(await drive.text(f.id)); theirs = theirs ? merge(theirs, lib) : lib; }
+    const next = theirs ? merge(state.get(), theirs) : state.get();
+    if (theirs) state.set(next);
+
+    const remote = new Set(files.map(f => f.name));
+    const wanted = mediaNames(next);
+    for (const [name, blob] of [...state.media]) {
+      if (wanted.has(name) && !remote.has(MEDIA + name)) await drive.create(MEDIA + name, blob);
+      if (wanted.has(name)) state.media.delete(name);
+    }
+    if (held.length !== 1 || !same(next, theirs)) {
+      const now = (await drive.list()).filter(f => f.name === LIBRARY).sort((a, b) => (a.id < b.id ? -1 : 1));
+      if (stamp(now) !== stamp(held)) continue;
+      const body = new Blob([encode(next)], { type: 'application/json' });
+      if (held.length) await drive.update(held[0].id, body); else await drive.create(LIBRARY, body);
+      for (const extra of held.slice(1)) await drive.remove(extra.id);
+    }
+    // media no note uses goes after a day: another device may have sent it just ahead of its note
+    for (const f of files) {
+      if (f.name.startsWith(MEDIA) && !wanted.has(f.name.slice(MEDIA.length)) && Date.now() - Date.parse(f.modifiedTime) > DAY) await drive.remove(f.id).catch(() => {});
+    }
+    return;
+  }
+  throw new Error('busy');
+}

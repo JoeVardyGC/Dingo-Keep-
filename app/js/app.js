@@ -1,0 +1,110 @@
+// The shell: which screen shows, and what is drawn again when something changes.
+import { CLIENT_ID } from './config.js';
+import { fileOf, folderOf, isEmpty, locked, note, remembered, removeNote, S, signIn, speakThrough, start, watch } from './store.js';
+import { $, applyLook, candy, takeLook, h, menuOpen, pill, toast } from './ui.js';
+import { back, go, nav, onMove, swap } from './nav.js';
+import { deskScreen, drawCards, drawDock, drawState, fanOpen, newNote, openSearch, setFan } from './desk.js';
+import { growAll, noteScreen } from './editor.js';
+import { mapEditor } from './mapeditor.js';
+import { photoScreen } from './photoeditor.js';
+import { settingsScreen, thoughtsScreen, todayScreen } from './pages.js';
+import { quiet } from './recorder.js';
+import { filesScreen } from './files.js';
+import { viewer } from './viewer.js';
+import { combineScreen, cropScreen, organiseScreen, signScreen, toolsScreen } from './tools.js';
+import { qrScreen, scanScreen } from './scan.js';
+
+speakThrough(toast); applyLook();
+const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {};
+let stale = false;
+const TOOL = { scan: scanScreen, qr: qrScreen, combine: combineScreen, organise: organiseScreen, crop: cropScreen, sign: signScreen };
+const make = {
+  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? toolsScreen() : deskScreen()),
+  settings: settingsScreen, note: () => noteScreen(nav.note), map: () => mapEditor(nav.note, note(nav.note)), photo: () => photoScreen(nav.note, nav.photo),
+  file: () => viewer(nav.file), tool: () => TOOL[nav.tool.name](nav.tool.id),
+};
+const keyOf = () => ({
+  base: nav.page === 'desk' ? `desk ${nav.folder || nav.shelf}` : nav.page, settings: nav.settings ? 'on' : '', note: nav.note && note(nav.note) ? nav.note : '',
+  map: nav.map && note(nav.note) ? nav.note : '', photo: nav.photo && note(nav.note)?.images?.includes(nav.photo) ? nav.photo : '',
+  file: nav.file && fileOf(nav.file) ? nav.file : '', tool: nav.tool && TOOL[nav.tool.name] && (!nav.tool.id || fileOf(nav.tool.id)) ? `${nav.tool.name} ${nav.tool.id || ''}` : '',
+});
+function draw(was) {
+  if (!S.account) return;
+  if (nav.folder && !folderOf(nav.folder)) return swap({ folder: '' });
+  if (was?.note && was.note !== nav.note) left(was.note);
+  const next = keyOf();
+  document.documentElement.dataset.page = nav.page;
+  for (const k of Object.keys(layers)) {
+    if (keys[k] === next[k]) continue;
+    const old = layers[k], had = keys[k];
+    old?.quit?.();
+    keys[k] = next[k]; layers[k] = null;
+    if (next[k]) {
+      const e = make[k]();
+      layers[k] = e; e.style.zIndex = Object.keys(layers).indexOf(k) + 1;
+      if (k === 'base') { e.id = 'screen'; old?.remove(); } else if (!had) e.classList.add('push');
+      $('#app').append(e); growAll(e);
+      if (k === 'base') { if (nav.page === 'desk') drawCards(true); drawState(); }
+      if (k === 'note') { const n = note(nav.note), t = e.querySelector('textarea.name'); if (t && !locked(n) && isEmpty(n)) t.focus(); }
+    }
+    if (old && k !== 'base') { if (next[k]) old.remove(); else { old.inert = true; old.classList.add('pop'); setTimeout(() => old.remove(), 260); } }
+  }
+  // what is covered can't be reached by the keyboard
+  const top = Object.values(layers).findLast(Boolean);
+  for (const e of Object.values(layers)) if (e) e.inert = e !== top;
+  if (stale && top === layers.base) refresh();
+  if (was?.photo && !nav.photo && layers.note) again('note');
+  drawDock();
+}
+/** A layer built afresh, where it stands. */
+function again(k) {
+  const old = layers[k]; if (!old) return;
+  const e = make[k](), at = old.scrollTop;
+  e.style.zIndex = old.style.zIndex; old.replaceWith(e); layers[k] = e; growAll(e); e.scrollTop = at;
+}
+/** A new note left without a word in it isn't kept, as on the phone. */
+function left(id) { const n = note(id); if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id); }
+function refresh() {
+  if (document.body.classList.contains('dragging')) return setTimeout(refresh, 400);
+  stale = false;
+  if (nav.page === 'desk') drawCards(); else layers.base?.refresh ? layers.base.refresh() : again('base');
+}
+let shown = '';
+watch(what => {
+  if (what === 'remote') takeLook();
+  if (what === 'open') { $('#app').replaceChildren(); document.body.classList.remove('welcoming'); draw(); return; }
+  if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
+  if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();
+  if (nav.file && !fileOf(nav.file)) { if (what === 'remote') { toast('This file was deleted on another device.'); back(); } return; }
+  layers.file?.refresh();
+  if (what === 'local') { shown = JSON.stringify(note(nav.note)); return; }
+  if (nav.folder && !folderOf(nav.folder)) return back();
+  if (!nav.note) return;
+  const n = note(nav.note), is = JSON.stringify(n);
+  if (!n) { toast('This note was deleted on another device.'); return back(); }
+  // newer words from another device take their place, unless someone is typing here
+  if (is !== shown && !layers.note?.contains(document.activeElement?.closest('textarea,input')) && !nav.photo) { if (layers.note?.refresh) layers.note.refresh(); else again('note'); }
+  shown = is;
+});
+onMove(was => { quiet(); shown = JSON.stringify(note(nav.note)); draw(was); });
+addEventListener('look', () => { if (nav.page === 'desk') drawCards(); else again('base'); layers.note?.repaint?.(); if (nav.settings) layers.settings?.refresh(); });
+
+addEventListener('keydown', e => {
+  if (!S.account || menuOpen() || document.querySelector('dialog[open]')) return;
+  const field = e.target.matches?.('input,textarea'), mod = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape') { if (fanOpen()) return setFan(false); if (nav.photo) return layers.photo.leave(); if (field) return e.target.blur(); if (nav.depth) back(); }
+  else if (mod && e.key.toLowerCase() === 'k' && nav.page === 'desk' && !nav.note && !nav.settings && !nav.file && !nav.tool) { e.preventDefault(); openSearch(); }
+  else if (!field && !mod && !e.altKey && !nav.note && !nav.settings && !nav.file && !nav.tool && e.key.toLowerCase() === 'n') { e.preventDefault(); newNote('Text'); }
+});
+
+// ---- opening -----------------------------------------------------------------------------------
+document.body.classList.add('welcoming');
+$('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('span', { className: 'mark' }), h('h1', { className: 'title all' }, 'Dingo'),
+  h('p', {}, 'Notes, lists, voice memos, photos and PDFs in one beautiful place, kept in your own Google Drive.'),
+  h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google')),
+  h('p', { className: 'small' }, 'The app can only open its own folder in your Drive. ', h('a', { href: '../privacy.html' }, 'Privacy policy')))));
+swap({ page: 'desk', folder: '', note: null, map: null, photo: null, file: null, tool: null, settings: false, depth: 0 });
+// the canvases measure their words, so the faces must be here first
+document.fonts.load('500 15px Outfit').then(() => dispatchEvent(new Event('fonts')));
+if (CLIENT_ID) document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true }));
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
