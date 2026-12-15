@@ -252,7 +252,7 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 /* ---- more room: the middle first, then out to the edges ---- */
 .daily p { font-style: italic; font-size: 15px; line-height: 21px; -webkit-line-clamp: 5; }
 @media (min-width: 600px) {
-  .desktop > :is(.top, .title, .cards, .bento, #find) { width: min(100%, var(--span, 100%)); margin-inline: auto; } .desktop { --side: clamp(36px, 7vw, 150px); } .cards, .bento { gap: 14px; } .col { gap: 14px; }
+  .desktop > :is(.top, .title, .cards, .bento, #find) { width: min(100%, var(--span, 100%)); margin-inline: auto; } .desktop { --side: clamp(32px, 4.6vw, 110px); } .cards, .bento { gap: 14px; } .col { gap: 14px; }
   .desktop .title { text-align: center; font-size: 54px; line-height: 62px; padding-top: 10px; } .desktop .chips { justify-content: safe center; margin-inline: 0; margin-bottom: 14px; } #find { margin-block: 6px 12px; max-width: 560px; }
   .desktop.files > * { width: 100%; max-width: 860px; } .files .title { text-align: center; } .settings .title { text-align: center; font-size: 50px; line-height: 58px; } .settings .sheetof { max-width: 680px; } .work { max-width: 680px; padding-top: 18px; }
   .mark { width: 132px; height: 52px; }
@@ -329,5 +329,5 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 @media (max-width: 599px) { .hello-card h3.long { font-size: clamp(18px, 6vw, 28px); line-height: 1.2; } .hello-card h3.longer { font-size: clamp(15px, 4.8vw, 20px); line-height: 1.25; } }
 .hello-card .shut { position: absolute; z-index: 1; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
 /* on a phone the D alone stands for the name */
-@media (max-width: 599px) { .top .mark { width: 60px; height: 60px; margin: -4px auto -6px 0; background: url(icon.svg) center / contain no-repeat; -webkit-mask: none; mask: none; } }
-@media (max-width: 359px) { .card.list h3 { font-size: 22px !important; line-height: 27px !important; } }
+@media (max-width: 599px) { .top .mark { width: 50px; height: 45px; margin-right: auto; -webkit-mask-image: url(assets/img/d.svg); mask-image: url(assets/img/d.svg); } }
+@media (max-width: 379px) { .card.list h3 { font-size: 22px !important; line-height: 27px !important; } }

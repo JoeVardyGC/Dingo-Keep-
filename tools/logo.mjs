@@ -11,6 +11,8 @@ const word = [
 ];
 const strokes = (w, colour) => `<g fill="none" stroke="${colour}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" transform="translate(34 0) skewX(-14)">${word.map(d => `<path d="${d}"/>`).join('')}</g>`;
 writeFileSync(out('assets/img/mark.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 478 188">${strokes(17, '#fff')}</svg>\n`);
+// its D alone, for the top of the app on a phone
+writeFileSync(out('assets/img/d.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 12 160 144"><g fill="none" stroke="#fff" stroke-width="21" stroke-linecap="round" stroke-linejoin="round" transform="translate(34 0) skewX(-14)">${word.slice(0, 2).map(d => `<path d="${d}"/>`).join('')}</g></svg>\n`);
 
 const blobs = `<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd34d"/><stop offset="1" stop-color="#ff7a3c"/></linearGradient><linearGradient id="b" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#7a3df0"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient><linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff5b6e"/><stop offset="1" stop-color="#b02be0"/></linearGradient></defs>
 <path fill="url(#a)" opacity=".92" d="M96 92C176 18 330 14 396 92C452 160 418 262 318 270C236 276 190 330 112 296C34 260 28 156 96 92Z"/>
