@@ -19,7 +19,7 @@ export function todayScreen() {
   const [quote, more] = thoughtFor(), hour = new Date().getHours(), pic = pictures()[0], now = new Date();
   const hello = hour >= 5 && hour < 12 ? 'Good Morning' : hour >= 12 && hour < 17 ? 'Good Afternoon' : hour >= 17 && hour < 22 ? 'Good Evening' : 'Good Night';
   const todo = S.lib.notes.filter(n => n.kind === 'List' && !locked(n)).sort((a, b) => a.updated - b.updated).flatMap(n => (n.items || []).filter(i => !i.done && i.text.trim()));
-  const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Dingo', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
+  const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Space', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
   const toDesk = shelf => () => go({ page: 'desk', folder: '', shelf });
   return h('div', { className: 'page mock' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
     set(prefs.name || 'Your name', 178, 15, { tag: 'button', className: 'who', css: `font-weight:300;text-transform:uppercase;letter-spacing:.01em;${prefs.name ? '' : 'opacity:.55;'}`, onclick: nameMe }),

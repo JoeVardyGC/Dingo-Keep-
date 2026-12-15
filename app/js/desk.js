@@ -10,7 +10,7 @@ import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCa
 import { photosToPdf } from './tools.js';
 
 export const SHELVES = {
-  All: ['All', 'Your Dingo'], Notes: ['Notes', 'Your Notes'], Todo: ['To-Do', 'To-Do Lists'], Pdfs: ['PDFs', 'Your PDFs'], Images: ['Images', 'Your Images'],
+  All: ['All', 'Your Space'], Notes: ['Notes', 'Your Notes'], Todo: ['To-Do', 'To-Do Lists'], Pdfs: ['PDFs', 'Your PDFs'], Images: ['Images', 'Your Images'],
   Audio: ['Audio', 'Voice Notes'], Folders: ['Folders', 'Your Folders'],
 };
 const EMPTY = {
