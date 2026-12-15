@@ -1,5 +1,5 @@
 // Keeps the app's own files so it opens quickly and can be installed. Notes are never stored here.
-const CACHE = 'dingo-6';
+const CACHE = 'dingo-7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('dingo-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
