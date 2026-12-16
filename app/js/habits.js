@@ -140,8 +140,9 @@ export function habitsScreen() {
     const asEvent = () => ({ id: existing?.id, title: titleInput.value.trim() || 'Habit', remindTime: timeInput.value, repeat: state.repeat, days: state.days });
     const calendarRows = h('div', { hidden: !state.remindTime },
       h('p', { className: 'aside' }, 'Dingo reminds you while it’s open. To be reminded when it’s closed too, also put it in your calendar:'),
+      h('div', { className: 'field hb-cal' },
       h('button', { type: 'button', className: 'row', onclick: () => open(habitCalendarLink(asEvent()), '_blank', 'noopener') }, h('i', { style: `--c:${candy.Sky}` }, icon('calendar-plus', 19)), h('span', {}, 'Google Calendar', h('small', {}, 'Opens with it filled in. Tap Save there')), icon('external-link', 18)),
-      h('button', { type: 'button', className: 'row', onclick: () => saveBlob(new Blob([habitCalendarFile(asEvent())], { type: 'text/calendar' }), 'Dingo habit.ics') }, h('i', { style: `--c:${candy.Tangerine}` }, icon('file-down', 19)), h('span', {}, 'Another calendar', h('small', {}, 'Saves a small file your calendar app opens'))));
+      h('button', { type: 'button', className: 'row', onclick: () => saveBlob(new Blob([habitCalendarFile(asEvent())], { type: 'text/calendar' }), 'Dingo habit.ics') }, h('i', { style: `--c:${candy.Tangerine}` }, icon('file-down', 19)), h('span', {}, 'Another calendar', h('small', {}, 'Saves a small file your calendar app opens')))));
     timeInput.addEventListener('input', () => { calendarRows.hidden = !timeInput.value; });
 
     const countRow = h('div', { className: 'hb-form-pair', hidden: state.mode !== 'count' },

@@ -540,6 +540,10 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .hb-year-foot { margin-top: 12px; font-size: 13px; color: var(--soft); }
 .hb-form { display: grid; gap: 14px; padding: 6px 18px 10px; } .hb-form .field { margin: 0; }
 .hb-group { display: grid; gap: 8px; } .hb-group > label { font: 600 13px/18px var(--ui); color: var(--soft); }
+.hb-form .aside { padding: 0 4px 8px; font-size: 13px; line-height: 18px; }
+.hb-cal { display: grid; padding: 0; overflow: hidden; }
+.hb-cal .row { padding: 10px 16px; min-height: 58px; }
+.hb-cal .row + .row { border-top: 1px solid var(--line); }
 .hb-form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .hb-form-pair label { display: grid; gap: 6px; font-size: 12.5px; color: var(--soft); }
 .hb-pills { display: flex; flex-wrap: wrap; gap: 8px; } .hb-pills .chip { height: 36px; padding: 0 14px; font-size: 13.5px; background: var(--line); } .hb-pills .chip.on { background: #4cd964; color: #0b3317; font-weight: 700; }
 .hb-day-picks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
