@@ -379,7 +379,6 @@ export function drawState() {
 let fan = false;
 export const CREATE = () => [
   ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
-  ['Templates', 'layers', candy.Lemon, () => import('./templates.js').then(m => m.openTemplates(nav.page === 'desk' ? nav.folder : ''))],
   ['Photo note', 'camera', candy.Bubblegum, photoNote], ['New folder', 'folder-plus', candy.Lime, () => nameFolder()],
   ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, () => import('./tools.js').then(m => m.photosToPdf())],
 ];
