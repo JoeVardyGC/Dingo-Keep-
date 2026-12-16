@@ -2,7 +2,7 @@
 // never reads or writes one: the computer may be somebody else's. Drive stays the real home.
 import { merge } from './sync.js';
 
-export const installed = matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)').matches || navigator.standalone === true;
+export const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)').matches || navigator.standalone === true;
 let opening = null;
 const open = () => (opening ||= new Promise((ok, no) => {
   const r = indexedDB.open('dingo', 1);
