@@ -419,7 +419,7 @@ export function habitsScreen() {
     const today = new Date(), list = S.lib.habits || [];
     const hr = today.getHours();
     const hello = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening';
-    const niceDate = `${today.toLocaleDateString([], { weekday: 'long', month: 'long' })} ${ordinal(today.getDate())}`;
+    const niceDate = `${today.toLocaleDateString([], { weekday: 'long' })}, ${today.toLocaleDateString([], { month: 'long' })} ${ordinal(today.getDate())}`;
     const addBtn = circle('plus', 'New habit', () => openEditor(null), 44, 22);
     const tabs = h('div', { className: 'tabs glass hb-tabs' },
       h('button', { type: 'button', ariaPressed: String(tab === 'today'), onclick: () => { tab = 'today'; draw(); } }, 'Today'),

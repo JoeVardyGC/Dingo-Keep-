@@ -84,6 +84,7 @@ export function noteScreen(id) {
   const body = list ? listBody(id, openData, writeFields) : textBody(id, openData, writeFields);
   const more = circle('ellipsis', 'More options', () => menu(more, [
     !list && ['Link note or PDF', 'external-link', () => body.link?.()],
+    !list && ['Mind map', 'list-tree', () => go({ map: 'of' })],
     [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
     vaulted && ['Lock note now', 'lock', () => { lockNote(id); back(); toast('Note locked'); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
@@ -98,7 +99,7 @@ export function noteScreen(id) {
   const headBtn = !list && tool('heading', 'Heading', () => body.head());
   if (!list) body.onState?.(({ bold, head }) => { boldBtn.classList.toggle('on', bold); boldBtn.ariaPressed = String(bold); headBtn.classList.toggle('on', head); headBtn.ariaPressed = String(head); });
   const tools = list ? [tool('plus', 'Add an item', () => body.add(), true), tool('brush-cleaning', 'Clear ticked items', () => body.clear())]
-    : [boldBtn, headBtn, tool('external-link', 'Link note or PDF', () => body.link()), tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
+    : [boldBtn, headBtn];
   const meta = h('div', { className: 'note-meta' });
   const drawMeta = () => {
     const cur = note(id);
