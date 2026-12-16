@@ -27,13 +27,6 @@ export function decode(text) {
 
 export const encode = (lib, savedAt = Date.now()) => JSON.stringify({ format: FORMAT, version: VERSION, savedAt, ...lib });
 
-/** What a person wrote in a note, leaving out where it sits and when it was opened. */
-const CONTENT = ['kind', 'title', 'body', 'items', 'images', 'audio', 'duration', 'map', 'vault'];
-const content = n => JSON.stringify(CONTENT.map(k => n[k] ?? null));
-/** The id of the copy kept when two devices changed one note: the same on every try, so it is made once. */
-export const copyId = (id, at) => `${id}~${at}`;
-export const isCopy = n => typeof n?.id === 'string' && n.id.includes('~') && !!n.copyOf;
-
 const latest = (a, b) => { const out = { ...a }; for (const [id, t] of Object.entries(b)) out[id] = Math.max(out[id] || 0, t); return out; };
 const changed = f => f.updated || f.created || 0;
 
@@ -48,12 +41,8 @@ function since(lib, t) {
  * Two copies of the notes as one. For each note the later edit wins, and its folder is the later
  * move's; a delete wins over any edit made before it. On a tie `theirs` (what Drive holds) wins,
  * so every device settles on the same answer.
- *
- * `base` is this device's record of each note as Drive last had it ({ id: updated }). When this
- * device and Drive have both changed a note's words since then, neither edit is thrown away: the
- * later one stays as the note, and the earlier one is kept beside it as a copy.
  */
-export function merge(mine, theirs, now = Date.now(), base = null) {
+export function merge(mine, theirs, now = Date.now()) {
   const erased = Math.max(mine.erased || 0, theirs.erased || 0);
   mine = since(mine, erased); theirs = since(theirs, erased);
   const deletedNotes = latest(mine.deletedNotes, theirs.deletedNotes);
@@ -66,23 +55,11 @@ export function merge(mine, theirs, now = Date.now(), base = null) {
   const folders = join(mine.folders, theirs.folders, (a, b) => (changed(a) > changed(b) ? a : b))
     .filter(f => !(deletedFolders[f.id] >= changed(f)));
   const here = new Set(folders.map(f => f.id));
-  const copies = [], lockedCopies = [];
-  const lockedIds = new Set([...list(mine.locked), ...list(theirs.locked)].map(String));
   const notes = join(mine.notes, theirs.notes, (a, b) => {
-    const win = (a.updated || 0) > (b.updated || 0) ? a : b, lose = win === a ? b : a;
+    const base = (a.updated || 0) > (b.updated || 0) ? a : b;
     const move = (a.moved || 0) > (b.moved || 0) ? a : b;
-    const was = base?.[a.id];
-    if (was !== undefined && (a.updated || 0) > was && (b.updated || 0) > was && a.updated !== b.updated && content(a) !== content(b)) {
-      const id = copyId(a.id, lose.updated || 0);
-      copies.push({ ...lose, id, copyOf: a.id, title: `${lose.title || ''}${lose.title ? ' ' : ''}(earlier edit)`, pinned: false,
-        folder: move.folder || '', moved: move.moved || 0, updated: (win.updated || 0) + 1 });
-      if (lockedIds.has(a.id)) lockedCopies.push(id);
-    }
-    return { ...win, folder: move.folder || '', moved: move.moved || 0 };
-  });
-  const have = new Set(notes.map(n => n.id));
-  for (const c of copies) if (!have.has(c.id) && !(deletedNotes[c.id] >= 0)) { notes.push(c); have.add(c.id); }
-  const kept = notes.filter(n => !(deletedNotes[n.id] >= (n.updated || 0)))
+    return { ...base, folder: move.folder || '', moved: move.moved || 0 };
+  }).filter(n => !(deletedNotes[n.id] >= (n.updated || 0)))
     // a note in a deleted folder goes back to the desk
     .map(n => (n.folder && !here.has(n.folder) && deletedFolders[n.folder] ? { ...n, folder: '' } : n));
   const deletedFiles = latest(mine.deletedFiles, theirs.deletedFiles);
@@ -107,11 +84,11 @@ export function merge(mine, theirs, now = Date.now(), base = null) {
   };
   const habits = join(list(mine.habits), list(theirs.habits), mergeHabit).filter(x => !(deletedHabits[x.id] >= changed(x)));
   // the bin lets go of what was put back, deleted for good, or has been there long enough
-  const live = new Set([...kept, ...files].map(x => x.id)), cleared = latest(mine.cleared || {}, theirs.cleared || {});
+  const live = new Set([...notes, ...files].map(x => x.id)), cleared = latest(mine.cleared || {}, theirs.cleared || {});
   const bin = join(list(mine.bin), list(theirs.bin), (a, b) => (a.at > b.at ? a : b)).filter(b => !live.has(b.id) && !(cleared[b.id] >= b.at) && now - b.at < KEPT_DAYS * DAY);
-  const ids = new Set([...kept, ...bin].map(n => n.id));
+  const ids = new Set([...notes, ...bin].map(n => n.id));
   const look = (mine.look?.updated || 0) > (theirs.look?.updated || 0) ? mine.look : theirs.look;
-  return { ...(look ? { look } : {}), ...(erased ? { erased } : {}), bin, cleared, notes: kept, folders, files, habits, deletedFiles, deletedHabits, locked: [...theirs.locked, ...lockedCopies.filter(id => !theirs.locked.includes(id))].filter(id => ids.has(id)), deletedNotes, deletedFolders };
+  return { ...(look ? { look } : {}), ...(erased ? { erased } : {}), bin, cleared, notes, folders, files, habits, deletedFiles, deletedHabits, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
 }
 
 const tidy = v => (Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object'
@@ -147,7 +124,6 @@ async function read(drive, f) {
 /**
  * One round with Drive: take in what others changed, then send what this device changed.
  * `state.get()` / `state.set(lib)` is this device's copy, `state.media` its new files (name → Blob).
- * `state.base()` and `state.synced(lib)` (both optional) keep this device's record of what Drive holds.
  * Drive can't refuse a write that crossed another's, so the file's version is checked just before
  * writing, and a lost change is simply sent again next round: the rules give the same answer each time.
  */
@@ -157,7 +133,7 @@ export async function syncOnce(drive, state) {
     const held = files.filter(f => f.name === LIBRARY);
     let theirs = null;
     for (const f of held) { const lib = await read(drive, f); theirs = theirs ? merge(theirs, lib) : lib; }
-    const next = theirs ? merge(state.get(), theirs, Date.now(), state.base?.() || null) : state.get();
+    const next = theirs ? merge(state.get(), theirs) : state.get();
     if (theirs) state.set(next);
 
     const remote = new Set(files.map(f => f.name));
@@ -173,7 +149,6 @@ export async function syncOnce(drive, state) {
       if (held.length) await drive.update(held[0].id, body); else await drive.create(LIBRARY, body);
       for (const extra of held.slice(1)) await drive.remove(extra.id);
     }
-    state.synced?.(next);
     // media no note uses goes after a day: another device may have sent it just ahead of its note
     for (const f of files) {
       if (f.name.startsWith(MEDIA) && !wanted.has(f.name.slice(MEDIA.length)) && Date.now() - Date.parse(f.modifiedTime) > DAY) await drive.remove(f.id).catch(() => {});
