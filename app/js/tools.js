@@ -7,7 +7,6 @@ import { combine, drawPage, openPdf, pageText, rearrange, shrinkPdf, stamp, text
 import { passwordFor } from './viewer.js';
 import { spread } from './desk.js';
 import { knownWords, learnWord } from './words.js';
-import { readFile } from './ocr.js';
 
 const onPdf = (title, act) => () => choosePdf(title, act), screen = (name, title) => onPdf(title, f => go({ tool: { name, id: f.id } }));
 // key, name, icon, what it does, tone, where it's listed, what it starts
@@ -109,14 +108,14 @@ function toPictures(f) {
 export function searchable(f) {
   busy('Make searchable', async say => {
     say('Getting ready. The first time, about 7 MB is downloaded.');
-    const many = await readFile(f.id, (n, all) => say(`Reading page ${n} of ${all}`), passwordFor(f));
+    const { readFile } = await import('./ocr.js'), many = await readFile(f.id, (n, all) => say(`Reading page ${n} of ${all}`), passwordFor(f));
     toast(many ? `${count(many, 'word', 'words')} read. You can search this PDF now.` : 'There were no new words to read in this PDF.');
   });
 }
 /** A new scan is read by itself, while the person goes on. Not on a connection set to save data. */
 export function readNew(f) {
   if (!prefs.readScans || navigator.connection?.saveData) return;
-  readFile(f.id).then(many => { if (many) toast('The words in your scan can be searched now'); }).catch(e => console.warn('Scan:', e.message));
+  import('./ocr.js').then(({ readFile }) => readFile(f.id)).then(many => { if (many) toast('The words in your scan can be searched now'); }).catch(e => console.warn('Scan:', e.message));
 }
 function compress(f) {
   const go = async (side, quality) => {

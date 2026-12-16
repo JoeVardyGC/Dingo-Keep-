@@ -7,7 +7,7 @@ import { allLabels, changeLabel, wears } from './keep.js';
 import { CREATE, SHELVES, SHORTCUTS, shelvesInOrder } from './desk.js';
 import { nameMe } from './pages.js';
 import { lockOn, setLock } from './lock.js';
-import { library } from './zip.js';
+import { lockVault, unlockedCount } from './vault.js';
 import { welcome } from './welcome.js';
 import { forgetWords, knownWords } from './words.js';
 
@@ -63,7 +63,7 @@ export function settingsScreen() {
   const exporting = async () => {
     const line = h('p', {}, 'Collecting your notes and files…'), d = dialog({ title: 'Export library', name: 'file-archive', body: line, no: null }), hold = e => e.preventDefault();
     d.addEventListener('cancel', hold);
-    try { const { zip, missing } = await library(t => { line.textContent = t; }); saveBlob(zip, `Dingo library ${new Date().toISOString().slice(0, 10)}.zip`); toast(missing ? `Saved to Downloads. ${count(missing, 'file', 'files')} couldn’t be fetched.` : 'Saved to Downloads'); } catch { toast('The library couldn’t be exported. Try again.'); }
+    try { const { library } = await import('./zip.js'), { zip, missing } = await library(t => { line.textContent = t; }); saveBlob(zip, `Dingo library ${new Date().toISOString().slice(0, 10)}.zip`); toast(missing ? `Saved to Downloads. ${count(missing, 'file', 'files')} couldn’t be fetched.` : 'Saved to Downloads'); } catch { toast('The library couldn’t be exported. Try again.'); }
     d.close();
   };
   const leave = () => S.demo ? signOut() : dialog({ title: 'Sign out of Google?', name: 'cloud', danger: true, yes: 'Sign out', body: unsaved() ? 'Your latest changes haven’t reached Google Drive. Signing out now loses them.' : 'Everything stays in your Google Drive. Sign in again to open it.', go: signOut });
@@ -92,8 +92,9 @@ export function settingsScreen() {
         row('plus', candy.Grape, 'Customise the + menu', () => arrange('The + menu', 'Choose what it offers', () => CREATE().map(([label, name]) => [label, label, name]), 'createOff')), row('mic', candy.Tomato, 'Home shortcut', self(at2 => pick(at2, Object.entries(SHORTCUTS).map(([k, [label]]) => [k, label]), 'shortcut')), { value: SHORTCUTS[prefs.shortcut]?.[0], sub: 'The button beside +' }),
         flip('sparkles', candy.Tangerine, 'Thought of the day', 'thought', 'A new one every day on your home screen'),
         row('tag', candy.Sky, 'Labels', labels, { value: allLabels().length ? String(allLabels().length) : '' })]]],
-    you: ['Name and app lock', 'user-round', candy.Tangerine, 'Your name, fingerprint or PIN', () => [['', row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name, sub: 'Shown on your desk at first, and above Today’s greeting' }),
-        row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' })]]],
+    you: ['Name and app lock', 'user-round', candy.Tangerine, 'Your name, fingerprint, PIN, encrypted vault', () => [['', row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name, sub: 'Shown on your desk at first, and above Today’s greeting' }),
+        row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' }),
+        unlockedCount() > 0 && row('lock', candy.Tomato, 'Lock encrypted vault now', () => { lockVault(); draw(); toast('Encrypted notes locked'); }, { sub: `${count(unlockedCount(), 'note', 'notes')} unlocked in this session` })]]],
     reading: ['Reading and forms', 'file-text', candy.Tomato, 'PDFs, read aloud, words for forms', () => [['Reading', row('headphones', candy.Sky, 'Read aloud language', voiceLang, { value: prefs.voiceLang ? langName(prefs.voiceLang) : 'Automatic' }), choose('Reading speed', [[0.75, 'Slow'], [1, 'Normal'], [1.25, 'Fast'], [1.6, 'Faster']], 'voiceRate'),
         flip('moon', candy.Grape, 'Always open PDFs in night mode', 'night', 'Dark pages, light words'), flip('sun', candy.Tangerine, 'Keep the screen on', 'awake', 'While a file is open'), flip('search', candy.Mint, 'Show the number of search results', 'findCount', 'Such as 3 of 12, when you find in a PDF'), flip('scan-text', candy.Grape, 'Read the words in new scans', 'readScans', 'So you can search them. English, on this device. About 7 MB is downloaded the first time'), row('layout-grid', candy.Sky, 'Keyboard shortcuts', shortcuts)], ['Forms', flip('pen-line', candy.Mint, 'Offer words you used before', 'suggest', 'When adding text in Fill & Sign. Kept on this device only'), knownWords().length > 0 && row('brush-cleaning', candy.Tomato, 'Clear suggestions', () => { forgetWords(); draw(); toast('Suggestions cleared'); })]]],
     data: ['Google Drive and your data', 'cloud', candy.Mint, 'Sync, export, recycle bin, sign out', () => S.demo

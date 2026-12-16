@@ -4,7 +4,6 @@ import { back as backButton, candy, circle, h, icon, isDark, lens, menu, pill, s
 import { back, swap } from './nav.js';
 import { badgeAt, branchColours, DIRECTIONS, drawMap, fromArgb, fromOutline, highlights, hit, indent, layoutMap, LAYOUTS, mapImage, newIdea, opml, outdent, outline, readMap, removeIdea, rows, textInks, toArgb } from './mind.js';
 import { dropNote, pickFolder } from './desk.js';
-import { combine } from './pdf.js';
 import { extras } from './keep.js';
 
 const SIZES = [0.8, 1, 1.25, 1.5, 1.9], MOST = 400;
@@ -12,7 +11,13 @@ const SIZES = [0.8, 1, 1.25, 1.5, 1.9], MOST = 400;
 export function mapEditor(id, source) {
   const doc = source ? fromOutline(titleOf(source), source.body || '') : readMap(note(id).map), still = !!source;
   const canvas = h('canvas', { tabIndex: 0, ariaLabel: 'Mind map' }), g = canvas.getContext('2d'), foot = h('div', { className: 'mapfoot' }), head = h('header', { className: 'top mapbar' }), list = h('div', { className: 'outline', hidden: true });
-  const root = h('div', { className: 'page mapper' }, canvas, list, head, foot);
+  const zoomLabel = h('button', { className: 'zoompct', ariaLabel: 'Reset zoom to 100%', title: 'Reset zoom (Ctrl+0)', onclick: () => { zoom(1 / scale, canvas.clientWidth / 2, canvas.clientHeight / 2); } }, '100%');
+  const zoomHud = lens(h('div', { className: 'glass mapzoom', role: 'group', ariaLabel: 'Zoom controls' },
+    h('button', { className: 'key', ariaLabel: 'Zoom out', title: 'Zoom out (Ctrl+-)', onclick: () => zoom(0.8, canvas.clientWidth / 2, canvas.clientHeight / 2) }, icon('zoom-out', 18)),
+    zoomLabel,
+    h('button', { className: 'key', ariaLabel: 'Zoom in', title: 'Zoom in (Ctrl++)', onclick: () => zoom(1.25, canvas.clientWidth / 2, canvas.clientHeight / 2) }, icon('zoom-in', 18)),
+    h('button', { className: 'key', ariaLabel: 'Fit to screen', title: 'Fit to screen', onclick: () => fit() }, icon('maximize-2', 18))));
+  const root = h('div', { className: 'page mapper' }, canvas, list, head, zoomHud, foot);
   let lay = layoutMap(doc), pan = { x: 0, y: 0 }, scale = 1, picked = null, typing = null, styling = false, target = null, find = null, at = 0, fresh = null, fitted = false;
   const undo = [], redo = [];
   const all = () => [{ node: doc.root, parent: null, i: 0 }, ...rows(doc.root)], rowOf = i => all().find(r => r.node.id === i);
@@ -39,6 +44,7 @@ export function mapEditor(id, source) {
     for (let x = ((pan.x % gap) + gap) % gap; x < w; x += gap) for (let y = ((pan.y % gap) + gap) % gap; y < hh; y += gap) { g.beginPath(); g.arc(x, y, 1.3, 0, 7); g.fill(); }
     g.translate(pan.x, pan.y); g.scale(scale, scale);
     drawMap(g, lay, dark, { selected: picked, target, found: found() });
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
   }
   function fit() {
     const w = canvas.clientWidth, hh = canvas.clientHeight;
@@ -125,6 +131,9 @@ export function mapEditor(id, source) {
   root.addEventListener('keydown', e => {
     const field = e.target.matches('input,textarea'), mod = e.ctrlKey || e.metaKey, r = picked && rowOf(picked);
     if (mod && !field && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? step(redo, undo) : step(undo, redo); }
+    if (mod && !field && (e.key === '+' || e.key === '=')) { e.preventDefault(); return zoom(1.25, canvas.clientWidth / 2, canvas.clientHeight / 2); }
+    if (mod && !field && e.key === '-') { e.preventDefault(); return zoom(0.8, canvas.clientWidth / 2, canvas.clientHeight / 2); }
+    if (mod && !field && e.key === '0') { e.preventDefault(); return fit(); }
     if (field || !r || still || mod) return;
     if (e.key === 'Tab' && !e.shiftKey && document.activeElement === canvas) { e.preventDefault(); child(r); }
     else if (e.key === 'Enter' && document.activeElement === canvas) { e.preventDefault(); r.parent ? sibling(r) : child(r); }
@@ -138,9 +147,11 @@ export function mapEditor(id, source) {
   const bar = (...kids) => lens(h('div', { className: 'glass bar' }, kids));
   const swatch = (colour, on, label, act) => h('button', { className: 'swatch' + (on ? ' on' : ''), style: `background:${colour}`, ariaLabel: label, title: label, ariaPressed: String(on), onclick: act });
   function bars() {
+    const exp = circle('file-down', 'Export mind map', () => menu(exp, [['Save as PNG image', 'image-plus', () => send('png')], ['Save as PDF', 'file-text', () => send('pdf')], ['Export as OPML', 'file-output', () => send('opml')]]));
     const more = circle('ellipsis', 'More options', () => options(more));
     head.replaceChildren(...(find !== null ? finder() : [backButton(() => { if (outlining()) return outlineOff(); finish(); back(); }), h('b', {}, still ? 'Mind map' : titleOf({ ...note(id), title: doc.root.t })),
-      !still && circle('undo-2', 'Undo', () => step(undo, redo)), !still && circle('redo-2', 'Redo', () => step(redo, undo)), more].filter(Boolean)));
+      !still && circle('undo-2', 'Undo', () => step(undo, redo)), !still && circle('redo-2', 'Redo', () => step(redo, undo)), exp, more].filter(Boolean)));
+    zoomHud.hidden = outlining();
     const r = picked && rowOf(picked), n = r?.node;
     if (still) return foot.replaceChildren(pill('Make it a mind map', () => { const made = add('Map', { title: (doc.root.t || '').trim(), map: now(), body: outline(doc.root), folder: source.folder }); swap({ note: made.id, map: null }); }, { tint: candy.Sky, name: 'list-tree' }), circle('maximize-2', 'Fit to screen', fit, 48));
     if (outlining()) return foot.replaceChildren();
@@ -153,21 +164,22 @@ export function mapEditor(id, source) {
           else if (e.key === 'Tab' && !e.shiftKey && n.t?.trim()) { e.preventDefault(); const x = n.id; finish(); child(rowOf(x)); }
         } });
       const next = f => () => { const x = n.id; finish(); const y = rowOf(x); if (y) f(y); };
-      foot.replaceChildren(h('div', { className: 'glass bar typing' }, t, circle('plus', 'Child', next(child), 44), r.parent && circle('rows-3', 'Sibling', next(sibling), 44), h('button', { className: 'circle go', ariaLabel: 'Done', onclick: () => { finish(); canvas.focus(); } }, icon('check', 20))));
+      foot.replaceChildren(h('p', { className: 'maphint' }, 'Enter to save · Tab for child branch · Esc to finish'), h('div', { className: 'glass bar typing' }, t, circle('plus', 'Child', next(child), 44), r.parent && circle('rows-3', 'Sibling', next(sibling), 44), h('button', { className: 'circle go', ariaLabel: 'Done', onclick: () => { finish(); canvas.focus(); } }, icon('check', 20))));
       t.focus({ preventScroll: true }); return t.select();
     }
     if (n) {
       const depth = lay.boxes.find(b => b.node === n)?.depth ?? 0, bold = n.b ?? depth <= 1, size = n.z || 1, align = n.al || 0, put = f => () => restyle(n, f);
+      const colDot = n.c >= 0 ? branchColours[n.c % branchColours.length] : null;
       return foot.replaceChildren(...(styling ? [
         bar(key('bold', 'Bold', put({ b: !bold }), { lit: bold }), key('italic', 'Italic', put({ i: n.i ? undefined : true }), { lit: n.i }), key('underline', 'Underline', put({ u: n.u ? undefined : true }), { lit: n.u }), key('strikethrough', 'Strikethrough', put({ s: n.s ? undefined : true }), { lit: n.s }),
           key('a-arrow-down', 'Smaller', put({ z: SIZES.findLast(s => s < size - 0.01) }), { off: size <= SIZES[0] }), key('a-arrow-up', 'Larger', put({ z: SIZES.find(s => s > size + 0.01) }), { off: size >= SIZES.at(-1) }),
           key(align < 0 ? 'align-left' : align ? 'align-right' : 'align-center', 'Alignment', put({ al: align === 0 ? -1 : align < 0 ? 1 : undefined }), { lit: align })),
         bar(swatch('currentColor', !n.tc, 'Text colour', put({ tc: undefined })), ...textInks.map(c => swatch(c, !!n.tc && fromArgb(n.tc).toUpperCase() === c, 'Text colour ' + c, put({ tc: toArgb(c) }))), h('hr'), swatch('transparent', !n.hc, 'No highlight', put({ hc: undefined })), ...highlights.map(c => swatch(c, !!n.hc && fromArgb(n.hc).toUpperCase() === c, 'Highlight ' + c, put({ hc: toArgb(c) })))),
         r.parent && bar(swatch(`conic-gradient(${[...branchColours, branchColours[0]].join()})`, !(n.c >= 0), 'Branch colour', put({ c: undefined })), ...branchColours.map((c, i) => swatch(c, n.c === i, 'Branch colour ' + c, put({ c: i })))),
-      ].filter(Boolean) : []), bar(key('plus', 'Child', () => child(r)), r.parent && key('rows-3', 'Sibling', () => sibling(r)), key('pencil', 'Edit', () => type(n.id)), key('palette', 'Style', () => { styling = !styling; bars(); }, { lit: styling }),
+      ].filter(Boolean) : [h('p', { className: 'maphint' }, 'Tab: child · Enter: sibling · F2: edit · Del: delete')]), bar(key('plus', 'Child', () => child(r)), r.parent && key('rows-3', 'Sibling', () => sibling(r)), key('pencil', 'Edit', () => type(n.id)), key('palette', 'Colours & style', () => { styling = !styling; bars(); }, { lit: styling, colour: colDot }),
         n.k?.length && key(n.f ? 'eye' : 'eye-off', n.f ? 'Unfold' : 'Fold', () => fold(n)), r.parent && key('trash-2', 'Delete', () => drop(r), { colour: candy.Tomato })));
     }
-    foot.replaceChildren(h('p', {}, 'Click an idea to pick it, click it again to type. Drag it to move it, or drop it on another idea.'), h('div', { className: 'pair' }, pill('Add idea', () => child(all()[0]), { tint: candy.Sky, name: 'plus' }), circle('maximize-2', 'Fit to screen', fit, 48)));
+    foot.replaceChildren(h('p', { className: 'maphint' }, 'Click an idea to pick · Double-click to edit · Drag to pan or reparent'), h('div', { className: 'pair' }, pill('Add idea', () => child(all()[0]), { tint: candy.Sky, name: 'plus' }), circle('maximize-2', 'Fit to screen', fit, 48)));
   }
   function finder() {
     const n = h('small', {}), to = d => { const f = found(); if (!f.length) return; at = (at + d + f.length) % f.length; picked = f[at]; show(picked, true); tell(); }, tell = () => { const f = found(); n.textContent = !find.trim() ? '' : f.length ? `${at + 1} of ${f.length}` : 'No matches'; };
@@ -192,7 +204,7 @@ export function mapEditor(id, source) {
     if (kind === 'opml') return done(new Blob([opml(doc)], { type: 'text/x-opml' }));
     const c = mapImage(doc, kind === 'png' && isDark());
     if (kind === 'png') return c.toBlob(done, 'image/png');
-    c.toBlob(b => combine([b]).then(done, () => toast('The PDF couldn’t be made. Try again.')), 'image/jpeg', 0.95);
+    c.toBlob(b => import('./pdf.js').then(({ combine }) => combine([b])).then(done, () => toast('The PDF couldn’t be made. Try again.')), 'image/jpeg', 0.95);
   }
 
   // ---- as an outline ----

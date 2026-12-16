@@ -2,7 +2,6 @@
 import { addFile, addFolder, blobOf, changeFile, fileOf, removeFile, S, url, whyNot } from './store.js';
 import { askText, candy, circle, count, dialog, glyph, h, icon, menu, pickFiles, pill, saveBlob, sheet, toast } from './ui.js';
 import { back, go, nav } from './nav.js';
-import { drawPage, openPdf, toJpeg } from './pdf.js';
 import { lookInside, progress, within } from './inside.js';
 
 export const OPENS = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,application/pdf,image/*,text/plain';
@@ -28,6 +27,7 @@ function thumb(f) {
     const made = queue.then(async () => {
       if (kindOf(f) === 'image') return url(f.media);
       if (kindOf(f) !== 'pdf') throw new Error('no picture');
+      const { drawPage, openPdf, toJpeg } = await import('./pdf.js');
       const doc = await openPdf(await blobOf(f.media));
       try { return URL.createObjectURL(await toJpeg(await drawPage(doc, 1, 320), 0.85)); } finally { doc.loadingTask.destroy(); }
     });

@@ -2,7 +2,6 @@
 // keeps the words with its copy of the notes, a browser tab only until it's closed.
 import { bytes, installed, whyNot } from './store.js';
 import { keepText, readText } from './device.js';
-import { engine, openPdf, pageWords } from './pdf.js';
 
 const BIG = 60e6;
 /** media name → { pages, low } once read; pages is empty for a scan, or a PDF locked with a password. */
@@ -32,7 +31,8 @@ async function run() {
         const held = installed && await readText(f.media).catch(() => null);
         if (held) { keep(f.media, held); continue; }
         if (f.size > BIG) throw new Error('big');
-        const pages = await wordsIn(await bytes(f.media), one ||= await engine());
+        const pdf = await import('./pdf.js');
+        const pages = await wordsIn(pdf, await bytes(f.media), one ||= await pdf.engine());
         if (!pages) return;
         keep(f.media, pages);
         if (installed) keepText(f.media, pages).catch(() => {});
@@ -43,10 +43,10 @@ async function run() {
     }
   } finally { busy = false; one?.destroy(); tell(true); if (wanted && list().some(x => !read.has(x.media) && !later.has(x.media))) setTimeout(run); }
 }
-async function wordsIn(blob, one) {
-  const doc = await openPdf(blob, null, one), out = [];
+async function wordsIn(pdf, blob, one) {
+  const doc = await pdf.openPdf(blob, null, one), out = [];
   try {
-    for (let n = 1; n <= doc.numPages; n++) { if (!wanted) return null; out.push(await pageWords(doc, n)); }
+    for (let n = 1; n <= doc.numPages; n++) { if (!wanted) return null; out.push(await pdf.pageWords(doc, n)); }
   } finally { doc.loadingTask.destroy(); }
   return out.some(p => p.trim()) ? out : [];
 }

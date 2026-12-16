@@ -5,6 +5,7 @@ import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syn
 import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, tidyText, wipe } from './device.js';
 import { readMap } from './mind.js';
 import { helloSound, oldChime, spoken, starter } from './starter.js';
+import { isVaulted, lockVault } from './vault.js';
 
 export { installed, KEPT_DAYS };
 export const S = { lib: emptyLibrary(), drive: null, account: null, demo: false, status: 'saved', dirty: false, sending: false };
@@ -44,7 +45,7 @@ export function add(kind, fields = {}) {
 }
 /** This person's theme, name and card order, kept with their notes. */
 export function keepLook(look) { if (S.account && !S.demo) { set({ look: { ...look, updated: after(S.lib.look?.updated) } }); touched(); } }
-export const isEmpty = n => !locked(n) && !n.title?.trim() && !n.body?.trim() && !(n.items || []).some(i => i.text.trim()) && !n.archived?.length && !n.images?.length && !n.audio;
+export const isEmpty = n => !locked(n) && !isVaulted(n) && !n.title?.trim() && !n.body?.trim() && !(n.items || []).some(i => i.text.trim()) && !n.archived?.length && !n.images?.length && !n.audio;
 const LIST = { note: ['notes', 'deletedNotes'], file: ['files', 'deletedFiles'] };
 /** Takes a note or file out, into the recycle bin when [keep]; returns what puts it back. */
 function discard(type, x, keep) {
@@ -301,7 +302,7 @@ export async function tryDemo() {
   const sampleMap = JSON.stringify({ v: 1, layout: 'both', root: { id: 'm0', t: 'Biology Exam', k: [{ id: 'm1', t: 'Cell structure', k: [{ id: 'm1a', t: 'Mitochondria' }, { id: 'm1b', t: 'Chloroplasts' }] }, { id: 'm2', t: 'Past papers' }, { id: 'm3', t: 'Flashcards' }] } });
   set({
     notes: [
-      { ...base, id: 'demo-note', kind: 'Text', title: 'Biology: the cell', body: '# Cell structure\n**Mitochondria** make ATP. Plant cells also have **chloroplasts** and a cell wall.\n\nRevise the diagram on page 48 before Thursday.', created: now + 2, updated: now + 2, labels: ['Study'] },
+      { ...base, id: 'demo-note', kind: 'Text', title: 'Biology: the cell', body: '# Cell structure\n**Mitochondria** make ATP. Plant cells also have **chloroplasts** and a cell wall.\n\nRevise the diagram on page 48 before Thursday. See [[Study plan]] and [[Welcome to Dingo]].', created: now + 2, updated: now + 2, labels: ['Study'] },
       { ...base, id: 'demo-map', kind: 'Map', title: 'Study plan', map: sampleMap, created: now + 1, updated: now + 1, labels: ['Study'] },
       ...S.lib.notes,
     ],
@@ -325,6 +326,7 @@ export async function eraseAll() {
 export const unsaved = () => !S.demo && (S.dirty || S.sending);
 export async function signOut() {
   closing = true; clearTimeout(timer); clearTimeout(saver);
+  lockVault();
   // the next person on this device starts with nothing of theirs
   if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
   S.dirty = S.sending = false;

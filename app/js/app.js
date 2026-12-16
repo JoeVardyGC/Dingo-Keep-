@@ -5,36 +5,51 @@ import { $, applyLook, setPref, takeLook, h, menuOpen, prefs, toast } from './ui
 import { back, go, nav, onMove, swap } from './nav.js';
 import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, openSearch, setFan } from './desk.js';
 import { growAll, noteScreen } from './editor.js';
-import { mapEditor } from './mapeditor.js';
-import { photoScreen } from './photoeditor.js';
 import { firstHello, nameMe, thoughtsScreen, todayScreen } from './pages.js';
-import { settingsScreen } from './settings.js';
 import { lockNow } from './lock.js';
 import { picked, settledIn, welcome, welcomed } from './welcome.js';
 import { takeShared } from './shared.js';
 import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
-import { binScreen } from './bin.js';
 import { canInstall, install } from './install.js';
-import { viewer } from './viewer.js';
-import { combineScreen, cropScreen, organiseScreen, signScreen, toolsScreen } from './tools.js';
-import { qrScreen, scanScreen } from './scan.js';
 
 speakThrough(toast); applyLook();
-const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {};
+const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {}, seq = {};
 let stale = false;
-const TOOL = { scan: scanScreen, qr: qrScreen, combine: combineScreen, organise: organiseScreen, crop: cropScreen, sign: signScreen };
+const TOOL = {
+  scan: () => import('./scan.js').then(m => m.scanScreen), qr: () => import('./scan.js').then(m => m.qrScreen),
+  combine: () => import('./tools.js').then(m => m.combineScreen), organise: () => import('./tools.js').then(m => m.organiseScreen),
+  crop: () => import('./tools.js').then(m => m.cropScreen), sign: () => import('./tools.js').then(m => m.signScreen),
+};
 const make = {
-  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? toolsScreen() : nav.page === 'bin' ? binScreen() : deskScreen()),
-  settings: settingsScreen, note: () => noteScreen(nav.note), map: () => mapEditor(nav.note, note(nav.note)), photo: () => photoScreen(nav.note, nav.photo),
-  file: () => viewer(nav.file), tool: () => TOOL[nav.tool.name](nav.tool.id),
+  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? import('./tools.js').then(m => m.toolsScreen()) : nav.page === 'bin' ? import('./bin.js').then(m => m.binScreen()) : deskScreen()),
+  settings: () => import('./settings.js').then(m => m.settingsScreen()),
+  note: () => (note(nav.note)?.kind === 'Map' ? import('./mapeditor.js').then(m => m.mapEditor(nav.note)) : noteScreen(nav.note)),
+  map: () => import('./mapeditor.js').then(m => m.mapEditor(nav.note, note(nav.note))),
+  photo: () => import('./photoeditor.js').then(m => m.photoScreen(nav.note, nav.photo)),
+  file: () => import('./viewer.js').then(m => m.viewer(nav.file)),
+  tool: () => TOOL[nav.tool.name]().then(fn => fn(nav.tool.id)),
 };
 const keyOf = () => ({
   base: nav.page === 'desk' ? `desk ${nav.folder || nav.shelf}` : nav.page, settings: nav.settings ? String(nav.settings) : '', note: nav.note && note(nav.note) ? nav.note : '',
   map: nav.map && note(nav.note) ? nav.note : '', photo: nav.photo && note(nav.note)?.images?.includes(nav.photo) ? nav.photo : '',
   file: nav.file && fileOf(nav.file) ? nav.file : '', tool: nav.tool && TOOL[nav.tool.name] && (!nav.tool.id || fileOf(nav.tool.id)) ? `${nav.tool.name} ${nav.tool.id || ''}` : '',
 });
+function syncInert() {
+  const top = Object.values(layers).findLast(Boolean);
+  for (const e of Object.values(layers)) if (e) e.inert = e !== top;
+  if (stale && top === layers.base) refresh();
+}
+function mountLayer(k, e, old, had) {
+  layers[k] = e; e.style.zIndex = Object.keys(layers).indexOf(k) + 1;
+  if (k === 'base') { e.id = 'screen'; old?.remove(); } else if (!had) e.classList.add('push');
+  $('#app').append(e); growAll(e);
+  if (k === 'base') { if (nav.page === 'desk') drawCards(true); drawState(); }
+  if (k === 'note') { const n = note(nav.note), t = e.querySelector('textarea.name'); if (t && !locked(n) && isEmpty(n)) t.focus(); }
+  syncInert();
+  drawDock();
+}
 function draw(was) {
   if (!S.account) return;
   if (nav.folder && !folderOf(nav.folder)) return swap({ folder: '' });
@@ -43,31 +58,31 @@ function draw(was) {
   document.documentElement.dataset.page = nav.page;
   for (const k of Object.keys(layers)) {
     if (keys[k] === next[k]) continue;
-    const old = layers[k], had = keys[k];
+    const old = layers[k], had = keys[k], turn = (seq[k] = (seq[k] || 0) + 1);
     old?.quit?.();
     keys[k] = next[k]; layers[k] = null;
     if (next[k]) {
-      const e = make[k]();
-      layers[k] = e; e.style.zIndex = Object.keys(layers).indexOf(k) + 1;
-      if (k === 'base') { e.id = 'screen'; old?.remove(); } else if (!had) e.classList.add('push');
-      $('#app').append(e); growAll(e);
-      if (k === 'base') { if (nav.page === 'desk') drawCards(true); drawState(); }
-      if (k === 'note') { const n = note(nav.note), t = e.querySelector('textarea.name'); if (t && !locked(n) && isEmpty(n)) t.focus(); }
+      const built = make[k]();
+      if (built && typeof built.then === 'function') {
+        built.then(e => { if (seq[k] === turn && keys[k] === next[k] && e) mountLayer(k, e, old, had); }, () => toast('Couldn’t open that screen. Check your connection and try again.'));
+      } else if (built) mountLayer(k, built, old, had);
     }
     if (old && k !== 'base') { if (next[k]) old.remove(); else { old.inert = true; old.classList.add('pop'); setTimeout(() => old.remove(), 260); } }
   }
-  // what is covered can't be reached by the keyboard
-  const top = Object.values(layers).findLast(Boolean);
-  for (const e of Object.values(layers)) if (e) e.inert = e !== top;
-  if (stale && top === layers.base) refresh();
+  syncInert();
   if (was?.photo && !nav.photo && layers.note) again('note');
   drawDock();
 }
 /** A layer built afresh, where it stands. */
 function again(k) {
   const old = layers[k]; if (!old) return;
-  const e = make[k](), at = old.scrollTop;
-  e.style.zIndex = old.style.zIndex; old.replaceWith(e); layers[k] = e; growAll(e); e.scrollTop = at;
+  const turn = (seq[k] = (seq[k] || 0) + 1), built = make[k]();
+  const swapIn = e => {
+    if (seq[k] !== turn || layers[k] !== old || !e) return;
+    const at = old.scrollTop;
+    e.style.zIndex = old.style.zIndex; old.replaceWith(e); layers[k] = e; growAll(e); e.scrollTop = at;
+  };
+  if (built && typeof built.then === 'function') built.then(swapIn); else swapIn(built);
 }
 /** A new note left without a word in it isn't kept, as on the phone. */
 function left(id) { const n = note(id); if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id, false); }

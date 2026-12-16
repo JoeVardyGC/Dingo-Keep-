@@ -1,9 +1,10 @@
 // A note, open: a page of its own with its tools in glass at the foot (ui/notes/NoteEditor.kt).
-import { locked, note, patch, tick, uid } from './store.js';
-import { $, back as backButton, circle, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, saveAs, saveBlob, titleOf, toast } from './ui.js';
+import { add, locked, note, patch, S, tick, uid } from './store.js';
+import { $, back as backButton, candy, circle, dialog, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, saveAs, saveBlob, sheet, titleOf, toast } from './ui.js';
 import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
-import { mapEditor } from './mapeditor.js';
+import { bare, openIt } from './files.js';
+import { encryptPayload, isVaulted, lockNote, rememberedPass, rememberOpen, sealNote, unlockedPass, unlockedPayload, unlockNote } from './vault.js';
 import { extras } from './keep.js';
 import { joined, listen } from './dictate.js';
 import { url, whyNot } from './store.js';
@@ -18,15 +19,75 @@ export function noteScreen(id) {
   const n = note(id);
   if (locked(n)) return page(top(id, circle('ellipsis', 'More options', e => menu(e.currentTarget, [['Delete', 'trash-2', () => dropNote(id), { danger: true }]]))),
     h('h1', { className: 'name' }, faceOf(n)), h('p', { className: 'when' }, longDate(n.updated)), h('p', { className: 'lockrow' }, icon('lock', 20), 'This note is locked. Unlock it on your phone to read or edit it here.'));
-  if (n.kind === 'Map') return mapEditor(id);
-  const list = n.kind === 'List', when = h('p', { className: 'when' }, longDate(n.updated));
+  if (isVaulted(n) && !unlockedPayload(id)) return vaultGate(id);
+  const vaulted = isVaulted(n);
+  const openData = vaulted ? unlockedPayload(id) : null;
+  const list = n.kind === 'List', when = h('p', { className: 'when' }, longDate(n.updated), vaulted && h('span', { className: 'e2ebadge' }, icon('lock', 13), 'E2E encrypted'));
+  let sealTimer = 0;
+  const saveVault = nextFields => {
+    Object.assign(openData, nextFields);
+    clearTimeout(sealTimer);
+    sealTimer = setTimeout(async () => {
+      const cur = note(id), pass = unlockedPass(id);
+      if (!cur || !isVaulted(cur) || !pass) return;
+      try {
+        const vault = await encryptPayload({ body: openData.body || '', items: openData.items || [], archived: openData.archived || [] }, pass);
+        patch(id, { vault, body: '', items: [], archived: [] });
+        when.firstChild.textContent = longDate(note(id).updated);
+      } catch { toast('Couldn’t encrypt your changes.'); }
+    }, 280);
+  };
+  const writeFields = fields => {
+    if (!vaulted) { patch(id, fields); when.firstChild.textContent = longDate(note(id).updated); return; }
+    const { title: nextTitle, ...secret } = fields;
+    if (nextTitle !== undefined) patch(id, { title: nextTitle });
+    if (Object.keys(secret).length) saveVault(secret);
+  };
+  const swapEditor = () => {
+    const cur = $('.editor');
+    if (!cur) return;
+    const fresh = noteScreen(id);
+    fresh.style.zIndex = cur.style.zIndex;
+    cur.replaceWith(fresh);
+    growAll(fresh);
+  };
+  const encryptAction = () => {
+    const cur = note(id);
+    if (!cur) return;
+    if (isVaulted(cur)) {
+      dialog({ title: 'Remove E2E encryption?', name: 'lock-open', tint: candy.Tangerine, body: 'This note will be stored normally in your private Google Drive app folder.', yes: 'Decrypt note', go: () => {
+        const d = unlockedPayload(id) || {};
+        lockNote(id);
+        patch(id, { body: d.body || '', items: d.items || [], archived: d.archived || [], vault: undefined });
+        toast('Encryption removed');
+        swapEditor();
+      } });
+      return;
+    }
+    const p1 = h('input', { type: 'password', placeholder: 'Vault passphrase', ariaLabel: 'Vault passphrase', value: rememberedPass(), autocomplete: 'new-password' });
+    const p2 = h('input', { type: 'password', placeholder: 'Confirm passphrase', ariaLabel: 'Confirm passphrase', value: rememberedPass(), autocomplete: 'new-password' });
+    dialog({ title: 'Encrypt this note (E2E)', name: 'lock', tint: candy.Grape, body: h('div', {}, h('p', {}, 'Encrypted on this device with AES-256-GCM before syncing to Google Drive. Keep your passphrase safe — it can’t be recovered.'), h('div', { className: 'field' }, p1), h('div', { className: 'field' }, p2)), yes: 'Encrypt', go: () => {
+      if (p1.value.length < 4) { toast('Use at least 4 characters for your passphrase.'); p1.focus(); return false; }
+      if (p1.value !== p2.value) { toast('Passphrases don’t match.'); p2.focus(); return false; }
+      const pass = p1.value, snap = { body: cur.body || '', items: cur.items || [], archived: cur.archived || [] };
+      sealNote(cur, pass).then(sealed => {
+        rememberOpen(id, pass, snap);
+        patch(id, sealed);
+        toast('Encrypted with AES-256-GCM');
+        swapEditor();
+      }).catch(() => toast('Couldn’t encrypt this note.'));
+    } });
+  };
   const title = h('textarea', { className: 'name', rows: 1, value: n.title || '', placeholder: list ? 'List name' : 'Title', ariaLabel: 'Title',
-    oninput: e => { grow(e.target); patch(id, { title: e.target.value.replace(/\n/g, ' ') }); when.textContent = longDate(note(id).updated); },
+    oninput: e => { grow(e.target); writeFields({ title: e.target.value.replace(/\n/g, ' ') }); },
     onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); (list ? root.querySelector('.items textarea') : root.querySelector('textarea.body, .read'))?.focus(); } } });
-  const body = list ? listBody(id) : textBody(id);
+  const body = list ? listBody(id, openData, writeFields) : textBody(id, openData, writeFields);
   const more = circle('ellipsis', 'More options', () => menu(more, [
+    !list && ['Link note or PDF', 'external-link', () => body.link?.()],
+    [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
+    vaulted && ['Lock note now', 'lock', () => { lockNote(id); back(); toast('Note locked'); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
-    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id), ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
+    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id), !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
   const pics = h('div', { className: 'pics' }), drawPics = () => {
     pics.replaceChildren(...(note(id)?.images || []).map(name => h('figure', {}, h('button', { className: 'open', ariaLabel: 'Edit picture', onclick: () => go({ photo: name }) }, photo(name, 'Picture in this note')),
       h('button', { className: 'off', ariaLabel: 'Remove picture', onclick: () => { patch(id, { images: note(id).images.filter(x => x !== name) }); drawPics(); } }, icon('x', 15)))));
@@ -37,14 +98,42 @@ export function noteScreen(id) {
   const headBtn = !list && tool('heading', 'Heading', () => body.head());
   if (!list) body.onState?.(({ bold, head }) => { boldBtn.classList.toggle('on', bold); boldBtn.ariaPressed = String(bold); headBtn.classList.toggle('on', head); headBtn.ariaPressed = String(head); });
   const tools = list ? [tool('plus', 'Add an item', () => body.add(), true), tool('brush-cleaning', 'Clear ticked items', () => body.clear())]
-    : [boldBtn, headBtn, tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
-  const root = page(top(id, more), title, when, body.root, pics);
+    : [boldBtn, headBtn, tool('external-link', 'Link note or PDF', () => body.link()), tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
+  const links = backlinksOf(id);
+  const root = page(top(id, more), title, when, body.root, pics, links);
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
+function vaultGate(id) {
+  const n = note(id), box = h('input', { type: 'password', placeholder: 'Enter vault passphrase', ariaLabel: 'Vault passphrase', value: rememberedPass(), autocomplete: 'current-password' });
+  const err = h('p', { className: 'vault-err' });
+  const unlock = async e => {
+    e?.preventDefault();
+    if (!box.value) { box.focus(); return; }
+    try {
+      await unlockNote(n, box.value);
+      const cur = $('.editor');
+      if (cur) { const fresh = noteScreen(id); fresh.style.zIndex = cur.style.zIndex; cur.replaceWith(fresh); growAll(fresh); }
+    } catch { err.textContent = 'Wrong passphrase. Try again.'; box.select(); }
+  };
+  const root = page(
+    top(id, circle('ellipsis', 'More options', e => menu(e.currentTarget, [['Delete', 'trash-2', () => dropNote(id), { danger: true }]]))),
+    h('h1', { className: 'name' }, faceOf(n)),
+    h('p', { className: 'when' }, longDate(n.updated)),
+    h('form', { className: 'vault-gate glass', onsubmit: unlock },
+      h('span', { className: 'keyhole' }, icon('lock', 28)),
+      h('h2', {}, 'End-to-end encrypted'),
+      h('p', {}, 'This note is encrypted on your device with AES-256-GCM before syncing to Google Drive.'),
+      h('div', { className: 'field' }, box),
+      err,
+      h('button', { type: 'submit', className: 'pill vivid', style: `--tint:${candy.Sky}` }, icon('lock-open', 18), 'Unlock note')));
+  setTimeout(() => box.focus(), 60);
+  return root;
+}
 /** Typed as plain text; read back with its bold, its headings and its links. */
-function textBody(id) {
-  const area = h('textarea', { className: 'body', value: note(id).body || '', placeholder: 'Tap here to continue…', ariaLabel: 'Note', oninput: e => { grow(e.target); patch(id, { body: e.target.value }); }, onblur: () => setTimeout(() => { if (document.activeElement !== area) read(); }) });
+function textBody(id, openData, writeFields) {
+  const saveBody = value => writeFields({ body: value });
+  const area = h('textarea', { className: 'body', value: (openData ? openData.body : note(id).body) || '', placeholder: 'Tap here to continue…', ariaLabel: 'Note', oninput: e => { grow(e.target); saveBody(e.target.value); }, onblur: () => setTimeout(() => { if (document.activeElement !== area) read(); }) });
   const face = h('div', { className: 'body read', tabIndex: 0, onfocus: () => { if (!pressed) write(area.value.length); } });
   const root = h('div', { className: 'writing' }, face, area);
   let pressed = false, tellState = () => {};
@@ -58,7 +147,19 @@ function textBody(id) {
   area.addEventListener('keyup', syncState); area.addEventListener('mouseup', syncState); area.addEventListener('select', syncState); area.addEventListener('focus', syncState);
   area.addEventListener('blur', () => tellState({ bold: false, head: false }));
   const faint = t => h('i', { className: 'mk' }, t);
-  const inline = t => t.split(/(\*\*.+?\*\*|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map(p => (/^\*\*.+\*\*$/.test(p) ? [faint('**'), h('b', {}, p.slice(2, -2)), faint('**')] : /^https?:\/\//.test(p) ? h('a', { href: p, target: '_blank', rel: 'noopener noreferrer' }, p) : p));
+  const followLink = target => {
+    const q = target.trim().toLowerCase();
+    const matchNote = S.lib.notes.find(x => x.id !== id && !x.filed && ((x.title || '').trim().toLowerCase() === q || faceOf(x).toLowerCase() === q));
+    if (matchNote) return go({ note: matchNote.id });
+    const matchFile = S.lib.files.find(f => bare(f).toLowerCase() === q || f.name.toLowerCase() === q);
+    if (matchFile) return openIt(matchFile);
+    dialog({ title: `Create “${target.trim()}”?`, name: 'square-pen', tint: candy.Sky, body: 'No note or PDF with this title exists yet. Create a new linked note now?', yes: 'Create', go: () => { const made = add('Text', { title: target.trim(), folder: note(id)?.folder || '' }); go({ note: made.id }); } });
+  };
+  const inline = t => t.split(/(\*\*[^*\n]+?\*\*|\[\[[^\]\n]+\]\]|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map(p => (
+    /^\*\*.+\*\*$/.test(p) ? [faint('**'), h('b', {}, p.slice(2, -2)), faint('**')]
+      : /^\[\[.+\]\]$/.test(p) ? h('button', { type: 'button', className: 'wikilink', onclick: e => { e.stopPropagation(); followLink(p.slice(2, -2)); } }, icon('external-link', 13), p.slice(2, -2))
+        : /^https?:\/\//.test(p) ? h('a', { href: p, target: '_blank', rel: 'noopener noreferrer' }, p) : p
+  ));
   const read = () => {
     const v = area.value;
     face.replaceChildren(...(v ? v.split('\n').map(l => h('div', { className: l.startsWith('# ') ? 'hd' : '' }, l.startsWith('# ') ? [faint('# '), inline(l.slice(2))] : l ? inline(l) : h('br'))) : [h('span', { className: 'hint' }, 'Tap here to continue…')]));
@@ -78,12 +179,12 @@ function textBody(id) {
   face.addEventListener('pointerdown', () => { pressed = true; });
   face.addEventListener('click', e => {
     pressed = false;
-    if (e.target.closest('a')) return;
+    if (e.target.closest('a, .wikilink')) return;
     const c = document.caretPositionFromPoint?.(e.clientX, e.clientY), r = !c && document.caretRangeFromPoint?.(e.clientX, e.clientY), s = getSelection();
     if (s && !s.isCollapsed && face.contains(s.anchorNode)) { const [a, b] = [at(s.anchorNode, s.anchorOffset), at(s.focusNode, s.focusOffset)].sort((x, y) => x - y); return write(a, b); }
     write(c ? at(c.offsetNode, c.offset) : r ? at(r.startContainer, r.startOffset) : area.value.length);
   });
-  const put = (value, a, b) => { area.value = value; write(a, b); patch(id, { body: value }); syncState(); };
+  const put = (value, a, b) => { area.value = value; write(a, b); saveBody(value); syncState(); };
   const ready = () => { if (area.hidden) write(area.value.length); };
   const bold = () => {
     ready();
@@ -100,13 +201,37 @@ function textBody(id) {
   const say = t => {
     const away = area.hidden, a = away ? area.value.length : area.selectionStart, b = away ? a : area.selectionEnd, s = area.value, add = joined(s.slice(0, a), t), value = s.slice(0, a) + add + s.slice(b);
     if (!away) return put(value, a + add.length);
-    area.value = value; patch(id, { body: value }); read();
+    area.value = value; saveBody(value); read();
+  };
+  const link = () => {
+    const otherNotes = S.lib.notes.filter(x => x.id !== id && !x.filed && !locked(x)).map(x => ({ label: faceOf(x), sub: x.kind === 'Map' ? 'Mind map' : x.kind === 'List' ? 'To-Do list' : 'Note', iconName: x.kind === 'Map' ? 'list-tree' : x.kind === 'List' ? 'list-checks' : 'square-pen', colour: x.kind === 'Map' ? candy.Grape : x.kind === 'List' ? candy.Mint : candy.Sky }));
+    const otherFiles = S.lib.files.map(f => ({ label: bare(f), sub: 'File / PDF', iconName: 'file-text', colour: candy.Tangerine }));
+    const allTargets = [...otherNotes, ...otherFiles];
+    const insertLink = name => {
+      const token = `[[${name}]]`, away = area.hidden, a = away ? area.value.length : area.selectionStart, b = away ? a : area.selectionEnd, s = area.value;
+      const prefix = a > 0 && !/\s$/.test(s.slice(0, a)) ? ' ' : '';
+      const value = s.slice(0, a) + prefix + token + s.slice(b);
+      if (!away) put(value, a + prefix.length + token.length, a + prefix.length + token.length);
+      else { area.value = value; saveBody(value); read(); }
+    };
+    const filterInput = h('input', { type: 'search', placeholder: 'Filter notes and PDFs…', ariaLabel: 'Filter notes and PDFs' });
+    const listBox = h('div', {});
+    const render = () => {
+      const q = filterInput.value.trim().toLowerCase();
+      const rows = allTargets.filter(x => !q || x.label.toLowerCase().includes(q));
+      listBox.replaceChildren(...(rows.length ? rows.map(x => h('button', { className: 'row', onclick: () => { d.close(); insertLink(x.label); } }, h('i', { style: `--c:${x.colour}` }, icon(x.iconName, 18)), h('span', {}, x.label, h('small', {}, x.sub))))
+        : [h('p', { className: 'aside' }, q ? `No match for “${filterInput.value.trim()}”. Type [[${filterInput.value.trim()}]] to link a new note.` : 'No other notes or PDFs yet.')]));
+    };
+    filterInput.addEventListener('input', render);
+    render();
+    const d = sheet('Link a note or PDF', 'Inserts a clickable [[cross-link]] into this note', [h('div', { className: 'field' }, filterInput), listBox]);
+    filterInput.focus();
   };
   read();
-  return { root, bold, head, say, onState: fn => { tellState = fn; syncState(); } };
+  return { root, bold, head, say, link, onState: fn => { tellState = fn; syncState(); } };
 }
-function listBody(id) {
-  const root = h('div', {}), all = () => note(id).items || [], set = items => patch(id, { items });
+function listBody(id, openData, writeFields) {
+  const root = h('div', {}), all = () => (openData ? openData.items : note(id).items) || [], set = items => writeFields({ items });
   let opened = false;
   const insert = at => { const i = { id: uid(), text: '', done: false }; set([...all().slice(0, at), i, ...all().slice(at)]); draw(i.id); };
   const done = i => h('small', { className: 'donetime' }, i.completedAt ? 'Completed ' + longDate(i.completedAt) : 'Completion time unavailable');
@@ -119,21 +244,26 @@ function listBody(id) {
         else if (e.key === 'Backspace' && !e.target.value && all().length > 1) { e.preventDefault(); set(all().filter(x => x.id !== i.id)); draw(all()[Math.max(0, at - 1)].id); }
         else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const b = root.querySelectorAll('.items textarea')[at + (e.key === 'ArrowDown' ? 1 : -1)]; if (b) { e.preventDefault(); b.focus(); } }
       } });
-    return [h('li', { className: i.done ? 'done' : '' }, h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: i.text || 'Item', onclick: () => { tick(id, i.id); draw(); } }, h('i', {}, icon('check', 16))), t), i.done && done(i)];
+    const toggleItem = () => {
+      if (!openData) { tick(id, i.id); draw(); return; }
+      set(all().map(x => (x.id === i.id ? { ...x, done: !x.done, completedAt: x.done ? undefined : Date.now() } : x)));
+      draw();
+    };
+    return [h('li', { className: i.done ? 'done' : '' }, h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: i.text || 'Item', onclick: toggleItem }, h('i', {}, icon('check', 16))), t), i.done && done(i)];
   };
   const draw = focus => {
-    const old = [...(note(id).archived || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+    const old = [...((openData ? openData.archived : note(id).archived) || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     root.replaceChildren(h('ul', { className: 'items' }, all().map(row)), h('button', { className: 'additem', onclick: () => insert(all().length) }, icon('plus', 24), 'Add an item'),
       ...(old.length ? [h('button', { className: 'archive', ariaExpanded: String(opened), onclick: () => { opened = !opened; draw(); } }, h('span', {}, `Archived (${old.length})`), icon(opened ? 'chevron-up' : 'chevron-down', 22)), ...(opened ? old.map(i => h('div', { className: 'old' }, i.text, done(i))) : [])] : []));
     root.querySelectorAll('textarea').forEach(grow);
     if (focus) root.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };
   const clear = () => {
-    const x = note(id);
-    if (!x.items.some(i => i.done)) return toast('Nothing is ticked yet.');
-    const was = x.items, gone = new Set(was.filter(i => i.done).map(i => i.id));
-    patch(id, { items: was.filter(i => !i.done), archived: [...was.filter(i => i.done), ...(x.archived || [])] }); draw();
-    toast('Completed tasks archived', 'Undo', () => { const y = note(id); if (!y) return; patch(id, { items: [...was, ...y.items.filter(i => !was.some(w => w.id === i.id))], archived: y.archived.filter(i => !gone.has(i.id)) }); if (root.isConnected) draw(); });
+    const was = all(), prevArch = (openData ? openData.archived : note(id).archived) || [];
+    if (!was.some(i => i.done)) return toast('Nothing is ticked yet.');
+    const gone = new Set(was.filter(i => i.done).map(i => i.id));
+    writeFields({ items: was.filter(i => !i.done), archived: [...was.filter(i => i.done), ...prevArch] }); draw();
+    toast('Completed tasks archived', 'Undo', () => { const curItems = all(), curArch = (openData ? openData.archived : note(id)?.archived) || []; if (!note(id)) return; writeFields({ items: [...was, ...curItems.filter(i => !was.some(w => w.id === i.id))], archived: curArch.filter(i => !gone.has(i.id)) }); if (root.isConnected) draw(); });
   };
   draw();
   const say = t => {
@@ -152,4 +282,15 @@ async function share(id) {
   saveBlob(new Blob([text], { type: 'text/plain' }), titleOf(n) + '.txt'); toast('Saved to Downloads as text');
 }
 export async function savePicture(name) { try { saveAs(await url(name), name); } catch (e) { toast(whyNot(e)); } }
+function backlinksOf(id) {
+  const n = note(id);
+  const name = (n?.title || '').trim().toLowerCase();
+  if (!name) return null;
+  const needle = `[[${name}]]`;
+  const hits = S.lib.notes.filter(x => x.id !== id && !x.filed && !locked(x) && (x.body || '').toLowerCase().includes(needle));
+  if (!hits.length) return null;
+  return h('section', { className: 'backlinks', ariaLabel: 'Linked from' },
+    h('h2', {}, 'Linked from'),
+    h('div', { className: 'backlink-list' }, hits.map(x => h('button', { type: 'button', className: 'wikilink', onclick: () => go({ note: x.id }) }, icon('external-link', 13), faceOf(x)))));
+}
 export const focusNew = root => { const n = $('.editor .name'); if (n && !n.value && root.querySelector('.body')?.textContent.startsWith('Tap')) n.focus(); else if (n?.tagName === 'TEXTAREA' && !n.value) n.focus(); };

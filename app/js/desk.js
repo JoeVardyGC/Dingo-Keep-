@@ -10,7 +10,7 @@ import { lookInside, progress, within } from './inside.js';
 import { mascot } from './mascot.js';
 import { allLabels, extras, marks, reminders, wears } from './keep.js';
 import { collection, docCard, fileMenu, openFile, openIt, pdfs, recent, recentCard } from './files.js';
-import { photosToPdf } from './tools.js';
+import { isVaulted } from './vault.js';
 
 export const SHELVES = {
   All: ['All', 'Your Desk'], Notes: ['Notes', 'Your Notes'], Todo: ['To-Do', 'To-Do Lists'], Pdfs: ['PDFs', 'Your PDFs'], Images: ['Images', 'Your Images'],
@@ -46,7 +46,7 @@ const sorted = list => [...list].sort((a, b) => (Number(!!b.pinned) - Number(!!a
 function items() {
   const { notes, folders } = S.lib, every = sorted(notes), all = every.filter(n => !n.filed), of = n => ({ key: 'n:' + n.id, n }), fold = f => ({ key: 'f:' + f.id, f }), doc = d => ({ key: 'd:' + d.id, d });
   const q = find.trim().toLowerCase();
-  if (q) return every.filter(n => (locked(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text), ...(n.labels || [])].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q) || within(f, q)).map(doc));
+  if (q) return every.filter(n => (locked(n) || isVaulted(n) ? faceOf(n) : [n.title, n.body, ...(n.items || []).map(i => i.text), ...(n.labels || [])].join('\n')).toLowerCase().includes(q)).map(of).concat(recent().filter(f => f.name.toLowerCase().includes(q) || within(f, q)).map(doc));
   if (nav.folder) return all.filter(n => n.folder === nav.folder).map(of).concat(recent().filter(f => f.folder === nav.folder).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(doc));
   if (nav.shelf.startsWith('label:')) return all.filter(n => wears(n, nav.shelf.slice(6))).map(of);
   switch (nav.shelf) {
@@ -103,6 +103,7 @@ const pinMark = n => n.pinned && h('span', { className: 'pinned', title: 'Pinned
 function noteCard(n) {
   const name = faceOf(n), show = () => go({ note: n.id });
   if (locked(n)) return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'Locked'), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
+  if (isVaulted(n)) return open(h('article', { className: 'card note t-paper vaulted' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'End-to-end encrypted'), h('time', {}, shortDate(n.updated)), pinMark(n)), `${name}, encrypted`, show);
   if (n.kind === 'Voice') return voiceCard(n);
   if (n.kind === 'List') {
     const all = (n.items || []).filter(i => i.text.trim()), pills = all.slice(0, 4).map(i => h('button', { className: 'check' + (i.done ? ' done' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (dragged) return; const go1 = n.id === 'start-list' && !i.done && !e.target.closest('i') && TRY[i.id]; if (go1) go1(); else tick(n.id, i.id); } },
@@ -283,6 +284,7 @@ addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidt
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
 const places = () => [
   ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
+  ['Templates', 'layers', () => import('./templates.js').then(m => m.openTemplates(nav.page === 'desk' ? nav.folder : ''))],
   ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], ['Settings', 'settings', () => go({ settings: true })],
 ];
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
@@ -377,8 +379,9 @@ export function drawState() {
 let fan = false;
 export const CREATE = () => [
   ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
+  ['Templates', 'layers', candy.Lemon, () => import('./templates.js').then(m => m.openTemplates(nav.page === 'desk' ? nav.folder : ''))],
   ['Photo note', 'camera', candy.Bubblegum, photoNote], ['New folder', 'folder-plus', candy.Lime, () => nameFolder()],
-  ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, photosToPdf],
+  ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, () => import('./tools.js').then(m => m.photosToPdf())],
 ];
 async function photoNote() { const files = await pickFiles('image/*', true); if (files.length) { const n = add('Text', { folder: nav.page === 'desk' ? nav.folder : '' }); await addPhotos(n.id, files); go({ note: n.id }); } }
 export async function addPhotos(id, files) {
