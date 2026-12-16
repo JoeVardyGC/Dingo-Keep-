@@ -194,18 +194,26 @@ async function fill() {
 }
 
 // ---- Drive -------------------------------------------------------------------------------------
-const state = { get: () => S.lib, set: v => { S.lib = v; }, media };
+/** This device's record of each note as Drive last had it, so two devices' edits to one note are both kept. */
+const BASE = 'dingo.base.';
+const readBase = () => { try { return S.account && !S.demo ? JSON.parse(localStorage.getItem(BASE + S.account) || 'null') : null; } catch { return null; } };
+const saveBase = lib => { try { if (S.account && !S.demo) localStorage.setItem(BASE + S.account, JSON.stringify(Object.fromEntries(lib.notes.map(n => [n.id, n.updated || 0])))); } catch { /* the next round keeps the later edit, as before */ } };
+const state = { get: () => S.lib, set: v => { S.lib = v; }, media, base: readBase, synced: saveBase };
 export async function sync() {
   if (!S.drive) { if (S.account) setStatus(waiting()); return; }
   if (running) return running;
   clearTimeout(timer);
   S.sending = S.dirty; S.dirty = false;
   if (S.sending) setStatus('saving');
-  const before = JSON.stringify(S.lib), opening = S.status === 'loading';
+  const before = JSON.stringify(S.lib), opening = S.status === 'loading', had = new Set(S.lib.notes.map(n => n.id));
   running = (async () => {
     try {
       await syncOnce(S.drive, state);
       setStatus(S.dirty ? 'saving' : 'saved');
+      const kept = S.lib.notes.filter(n => n.copyOf && !had.has(n.id));
+      if (kept.length) say(kept.length === 1
+        ? `“${note(kept[0].copyOf)?.title || 'A note'}” was changed on two devices. Both versions are kept, the earlier one as a copy.`
+        : `${kept.length} notes were changed on two devices. Both versions of each are kept, the earlier ones as copies.`);
     } catch (e) {
       S.dirty = S.dirty || S.sending;
       if (installed && e.status === 401) keepPass(null).catch(() => {});
@@ -367,7 +375,7 @@ export async function signOut() {
   closing = true; clearTimeout(timer); clearTimeout(saver);
   lockVault();
   // the next person on this device starts with nothing of theirs
-  if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
+  if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); for (const k of Object.keys(localStorage)) if (k.startsWith(BASE)) localStorage.removeItem(k); } catch { /* nothing kept */ }
   S.dirty = S.sending = false;
   try { await wipe(); await caches.delete('shared-dingo'); } catch { /* nothing was kept */ }
   location.reload();
