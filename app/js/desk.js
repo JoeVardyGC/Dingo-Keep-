@@ -86,7 +86,7 @@ const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
   const e = it.key === 'hello' ? helloCard() : it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
-    : it.key === 'pdf' ? open(collection('Pdf', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
+    : it.key === 'pdf' ? open(collection('PDFs', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key; if (it.n) { const m = marks(it.n); if (m) e.append(m); }
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
   return e;
@@ -118,8 +118,11 @@ function noteCard(n) {
 }
 /** For someone's first two days, or until they close it. */
 const greeting = () => prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5;
-const helloCard = () => open(h('article', { className: 'card hello-card' }, h('button', { className: 'shut', ariaLabel: 'Close the welcome', onclick: e => { e.stopPropagation(); setPref({ greeted: 1 }); drawCards(); } }, icon('x', 16)), h('img', { className: 'star', src: 'assets/img/star.svg', alt: '', draggable: false }),
-  h('p', {}, 'Welcome,'), h('h3', { className: prefs.name.split(' ').some(w => w.length > 10) ? 'longer' : prefs.name.split(' ').some(w => w.length > 7) ? 'long' : '' }, prefs.name || 'friend'), h('small', {}, prefs.name ? 'This desk is yours. Tap + to add something.' : 'Tap here to add your name.')), prefs.name ? `Welcome, ${prefs.name}` : 'Welcome. Add your name', () => dispatchEvent(new Event('nameme')));
+const helloCard = () => h('article', { className: 'card hello-card' },
+  h('button', { className: 'card-hit', ariaLabel: prefs.name ? `Welcome, ${prefs.name}. Edit your name` : 'Welcome. Add your name', onclick: () => { if (!dragged) dispatchEvent(new Event('nameme')); } }),
+  h('button', { className: 'shut', ariaLabel: 'Close the welcome', onclick: e => { e.stopPropagation(); setPref({ greeted: 1 }); drawCards(); } }, icon('x', 16)),
+  h('img', { className: 'star', src: 'assets/img/star.svg', alt: '', draggable: false }),
+  h('p', {}, 'Welcome,'), h('h3', { className: prefs.name.split(' ').some(w => w.length > 10) ? 'longer' : prefs.name.split(' ').some(w => w.length > 7) ? 'long' : '' }, prefs.name || 'friend'), h('small', {}, prefs.name ? 'This desk is yours. Tap + to add something.' : 'Tap here to add your name.'));
 /** Here only while something waits in it. */
 const binCard = () => h('article', { className: 'card folder collection bincard t-peach' }, icon('trash-2', 58), h('h3', {}, 'Bin'), h('small', {}, count(S.lib.bin.length, 'thing', 'things') + ' you deleted'));
 /** The app's own thought, a new one every day. */
@@ -273,7 +276,8 @@ function shuffle(keys) {
   }
 }
 let width = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; layCards(); } });
+const fadeChips = el => { if (!el) return; el.classList.toggle('fade-l', el.scrollLeft > 4); el.classList.toggle('fade-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
+addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; layCards(); fadeChips($('#chips')); } });
 
 // ---- the screen ------------------------------------------------------------------------------------
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
@@ -301,13 +305,17 @@ export function deskScreen() {
   const f = nav.folder && folderOf(nav.folder), shelf = nav.shelf;
   if (find) lookInside('', pdfs);
   find = '';
-  const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 40, 20);
+  const searchBtn = circle('search', 'Search', openSearch, 44, 19);
+  const syncDot = lens(h('button', { id: 'syncdot', className: 'glass circle syncdot', style: 'width:44px;height:44px', ariaLabel: 'Saved to Google Drive. Sync now', title: 'Saved to Google Drive', onclick: () => { if (S.status === 'saved' && S.drive) toast('Checking Google Drive…'); mend(); } }, icon('cloud', 19), h('i', { className: 'dot', ariaHidden: 'true' })));
+  const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 44, 20);
   const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
+  const chipNav = !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves', onscroll: e => fadeChips(e.currentTarget) }, chips());
   const screen = h('div', { className: 'page desktop' },
-    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 40, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), more),
+    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 44, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), syncDot, searchBtn, more),
     h('h1', { className: `title ${f || !SHELVES[shelf] ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : headOf(shelf)),
-    !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves' }, chips()),
+    chipNav,
     h('div', { id: 'cards', className: 'cards' }));
+  if (chipNav) requestAnimationFrame(() => fadeChips(chipNav));
   return screen;
 }
 const chipsNow = () => [nav.shelf, ...prefs.shelvesOff, ...allLabels()].join('\n');
@@ -323,7 +331,7 @@ let drawnChips = '';
 export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
-  if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
+  if ($('#chips') && drawnChips !== chipsNow()) { $('#chips').replaceChildren(...chips()); requestAnimationFrame(() => fadeChips($('#chips'))); }
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;
   const list = inOrder(items()), focus = document.activeElement?.closest?.('.card')?.dataset.key;
@@ -339,11 +347,17 @@ function nothing() {
   const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf] || NOLABEL;
   return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));
 }
-/** A word at the top only when something needs doing: saved is what's expected. */
+/** A word at the top when something needs doing, and a calm sync dot otherwise. */
 export function drawState() {
-  const b = $('#state');
-  if (!b) return;
-  b.hidden = !['failed', 'signin', 'newer', 'offline'].includes(S.status); b.textContent = STATUS[S.status];
+  const b = $('#state'), dot = $('#syncdot'), warn = ['failed', 'signin', 'newer', 'offline'].includes(S.status);
+  if (b) { b.hidden = !warn; b.textContent = STATUS[S.status]; }
+  if (dot) {
+    dot.hidden = warn;
+    const busy = S.status === 'saving' || S.status === 'loading';
+    dot.classList.toggle('busy', busy);
+    dot.title = STATUS[S.status] || STATUS.saved;
+    dot.ariaLabel = busy ? STATUS[S.status] : `${STATUS.saved}. Sync now`;
+  }
 }
 
 // ---- the dock --------------------------------------------------------------------------------------
@@ -363,7 +377,7 @@ export async function addPhotos(id, files) {
 export function setFan(on) { if (fan !== on) { fan = on; drawDock(); if (on) $('.fan button')?.focus({ preventScroll: true }); } }
 export const fanOpen = () => fan;
 export function drawDock() {
-  const box = $('#dock'), rec = recording(), here = !nav.note && !nav.settings && !nav.file && !nav.tool && ['desk', 'files', 'tools'].includes(nav.page) && !!S.account;
+  const box = $('#dock'), rec = recording(), here = !nav.note && !nav.settings && !nav.file && !nav.tool && ['desk', 'files'].includes(nav.page) && !!S.account;
   box.hidden = !here && !rec;
   if (!here) fan = false;
   if (rec) {
@@ -382,8 +396,8 @@ export function drawDock() {
   plus.ariaExpanded = String(fan);
   if (!plus.isConnected) box.replaceChildren(lens(h('div', { className: 'dock glass' }, plus, prefs.shortcut !== 'None' && h('button', { className: 'mic', ariaLabel: side[0], title: side[0], onclick: side[2] }, icon(side[1], 24)))));
   box.querySelectorAll('.fan,.scrim').forEach(x => { if (fan) x.remove(); else { x.classList.add('out'); setTimeout(() => x.remove(), 220); } });
-  if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan', role: 'menu' }, acts.map(([label, name, colour, act], i) =>
-    h('button', { role: 'menuitem', style: `animation-delay:${(acts.length - 1 - i) * 26}ms`, onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 20)), label))));
+  if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan' + (acts.length <= 5 ? ' few' : ''), role: 'menu' }, acts.map(([label, name, colour, act], i) =>
+    h('button', { role: 'menuitem', style: `animation-delay:${(acts.length - 1 - i) * 20}ms`, onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 24)), label))));
 }
 /** The dock afresh, when what it holds was changed in Settings. */
 export function newDock() { const b = $('#dock'); if (!recording()) b.replaceChildren(); drawDock(); }

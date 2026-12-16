@@ -1,5 +1,5 @@
 // Keeps the app's own files so it opens quickly, without internet too. Notes are never stored here.
-const CACHE = 'dingo-28';
+const CACHE = 'dingo-29';
 const js = 'app bin config desk device dictate drive editor files inside install keep lock mapeditor mascot mind nav ocr pages pdf photoeditor recorder scan settings shared starter store sync thoughts tools ui viewer welcome words zip';
 /** Without these it can't open. */
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'assets/icons.svg', 'assets/img/star.svg', 'assets/img/google.svg', 'assets/fonts/outfit.ttf', ...js.split(' ').map(n => `js/${n}.js`)];

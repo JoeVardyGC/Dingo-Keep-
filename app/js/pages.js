@@ -23,14 +23,37 @@ export function todayScreen() {
   const soon = reminders().filter(n => n.remind < new Date().setHours(24, 0, 0, 0)).length;
   const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Desk', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
   const toDesk = shelf => () => go({ page: 'desk', folder: '', shelf });
-  return h('div', { className: 'page mock dayview' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
+  const day = now.toLocaleDateString([], { weekday: 'long' }), dateText = now.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const dayEl = set(day, 55, 37.6, { x: 22, right: 16, css: `top:${u(8)};height:${u(48)};display:flex;align-items:flex-end;line-height:1.05;font-weight:700;letter-spacing:-.035em;` });
+  const dateEl = set(dateText, 96, 32, { x: 22, right: 16, css: 'font-weight:300;color:#59636d;' });
+  const dateCard = h('button', { className: 'today date', onclick: toDesk(todo.length ? 'Todo' : 'All') }, dayEl, dateEl,
+    set(todo.length ? count(todo.length, 'to-do left', 'to-dos left') : 'Nothing left to do', 133, 13.4, { x: 22, right: 16, className: 'one', css: 'font-weight:500;color:#3B6593;' }), todo[0] && set(todo[0].text, 153, 11.1, { x: 22, right: 16, className: 'one', css: 'color:#1E1515;' }), set(soon ? count(soon, 'reminder today', 'reminders today') : 'Daily Overview', 177, 11.1, { x: 22, right: 16, className: 'one', css: 'color:#59636d;' }));
+  const fit = (el, maxFont) => {
+    if (!el.isConnected) return;
+    el.style.fontSize = maxFont;
+    const room = el.clientWidth, need = el.scrollWidth;
+    if (room > 0 && need > room) {
+      let px = parseFloat(getComputedStyle(el).fontSize) * (room / need) * 0.985;
+      el.style.fontSize = `${Math.max(10, Math.floor(px * 100) / 100)}px`;
+      if (el.scrollWidth > el.clientWidth) el.style.fontSize = `${Math.max(10, Math.floor(px * (el.clientWidth / el.scrollWidth) * 98) / 100)}px`;
+    }
+  };
+  const fitAll = () => { fit(dayEl, u(37.6 * FIT)); fit(dateEl, u(32 * FIT)); };
+  const ro = new ResizeObserver(fitAll);
+  ro.observe(dateCard);
+  document.fonts?.ready?.then(fitAll);
+  const onFont = () => fitAll();
+  addEventListener('fonts', onFont);
+  requestAnimationFrame(fitAll);
+  const page = h('div', { className: 'page mock dayview' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
     set(prefs.name || 'Your name', 178, 15, { tag: 'button', className: 'who', css: `font-weight:300;text-transform:uppercase;letter-spacing:.01em;${prefs.name ? '' : 'opacity:.85;'}`, onclick: nameMe }),
-    h('div', { className: 'hello' }, fade(55, (c, css) => set(hello, 264, 73, { line: 90, className: c, css: css + 'font-weight:500;padding:0 ' + u(20) + ';', ariaHidden: c === 'soft' ? 'true' : null }))),
+    h('div', { className: 'hello' }, fade(55, (c, css) => set(hello, 264, 73, { tag: c === 'sharp' ? 'h1' : 'div', line: 90, className: c, css: css + 'font-weight:500;padding:0 ' + u(20) + ';', ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today thought', onclick: () => go({ page: 'thoughts' }) }, set('Thought of the day', 42, 13.4, { x: 17, css: 'font-weight:500;color:#3B6593;' }), set(shortDate(now), 66, 10, { x: 17, css: 'color:#6c6562;' }),
-      fade(48, (c, css) => set(`${quote} ${more}`.replace(/\*\*/g, ''), 112, 11.1, { x: 17, right: 14, line: 16 * FIT, className: c + ' clamp5', css, ariaHidden: c === 'soft' ? 'true' : null }))),
+      fade(62, (c, css) => set(`${quote} ${more}`.replace(/\*\*/g, ''), 112, 11.1, { x: 17, right: 14, line: 16 * FIT, className: c + ' clamp5', css, ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today latest', onclick: pic ? () => go({ note: pic.n.id }) : toDesk('Images') }, pic ? photo(pic.name) : icon('images', 56), set('Highlights', 37, 13.4, { x: 25, css: 'font-weight:500;' }), set(shortDate(pic?.n.updated || now), 61, 10.6, { x: 25, css: 'font-weight:500;' })),
-    h('button', { className: 'today date', onclick: toDesk(todo.length ? 'Todo' : 'All') }, set(now.toLocaleDateString([], { weekday: 'long' }), 55, 37.6 * (now.toLocaleDateString([], { weekday: 'long' }).length > 8 ? 0.84 : 1), { x: 22, css: 'font-weight:700;letter-spacing:-.035em;' }), set(now.toLocaleDateString([], { day: 'numeric', month: 'short' }), 96, 32, { x: 22, css: 'font-weight:300;color:#59636d;' }),
-      set(todo.length ? count(todo.length, 'to-do left', 'to-dos left') : 'Nothing left to do', 133, 13.4, { x: 22, css: 'font-weight:500;color:#3B6593;' }), todo[0] && set(todo[0].text, 153, 11.1, { x: 22, right: 16, className: 'one', css: 'color:#1E1515;' }), set(soon ? count(soon, 'reminder today', 'reminders today') : 'Daily Overview', 177, 11.1, { x: 22, css: 'color:#59636d;' }))));
+    dateCard));
+  page.quit = () => { ro.disconnect(); removeEventListener('fonts', onFont); };
+  return page;
 }
 /** Once, the first time someone is on their desk: what to call them. Their welcome then stands over the desk for two days. */
 export function firstHello() {
@@ -56,7 +79,7 @@ export function thoughtsScreen() {
     const more = circle('ellipsis', 'More options', () => menu(more, [['New note', 'square-pen', () => newNote('Text')], ['Record a voice note', 'mic', record], ['Today', 'sun', () => go({ page: 'today' })], ['Settings', 'settings', () => go({ settings: true })]]));
     const make = { Text: () => newNote('Text'), Images: async () => { const f = await pickFiles('image/*', true); if (f.length) { const n = add('Text'); await addPhotos(n.id, f); go({ note: n.id }); } }, Audios: record }[shelf];
     root.replaceChildren(h('header', { className: 'top' }, backButton(back), more), h('div', { className: 'canvas' },
-      h('div', { className: 'hero' }, fade(50, (c, css) => set('Thought of the day', 239, 55.5, { line: 84, className: c, css: css + `font-weight:500;letter-spacing:-.016em;padding:0 ${u(40)};`, ariaHidden: c === 'soft' ? 'true' : null }))),
+      h('div', { className: 'hero' }, fade(50, (c, css) => set('Thought of the day', 239, 55.5, { tag: c === 'sharp' ? 'h1' : 'div', line: 84, className: c, css: css + `font-weight:500;letter-spacing:-.016em;padding:0 ${u(40)};`, ariaHidden: c === 'soft' ? 'true' : null }))),
       h('nav', { className: 'chips' }, ['Text', 'Images', 'Audios'].map(k => h('button', { className: 'chip glass' + (k === shelf ? ' on' : ''), onclick: () => { shelf = k; front = 0; draw(); } }, k))),
       h('div', { className: 'deckroom' }, notes.length ? deck(notes, draw) : h('p', { className: 'none' }, 'Nothing here yet. Create one below.'), h('button', { className: 'createnew', onclick: make }, h('span', {}, icon('plus', 20), 'Create new')))));
   };

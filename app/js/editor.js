@@ -33,8 +33,11 @@ export function noteScreen(id) {
   };
   drawPics();
   const put = async camera => { await addPhotos(id, await pickFiles('image/*', !camera, camera ? 'environment' : undefined)); drawPics(); };
+  const boldBtn = !list && tool('bold', 'Bold', () => body.bold());
+  const headBtn = !list && tool('heading', 'Heading', () => body.head());
+  if (!list) body.onState?.(({ bold, head }) => { boldBtn.classList.toggle('on', bold); boldBtn.ariaPressed = String(bold); headBtn.classList.toggle('on', head); headBtn.ariaPressed = String(head); });
   const tools = list ? [tool('plus', 'Add an item', () => body.add(), true), tool('brush-cleaning', 'Clear ticked items', () => body.clear())]
-    : [tool('bold', 'Bold', () => body.bold(), true), tool('heading', 'Heading', () => body.head()), tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
+    : [boldBtn, headBtn, tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
   const root = page(top(id, more), title, when, body.root, pics);
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
@@ -44,7 +47,16 @@ function textBody(id) {
   const area = h('textarea', { className: 'body', value: note(id).body || '', placeholder: 'Tap here to continue…', ariaLabel: 'Note', oninput: e => { grow(e.target); patch(id, { body: e.target.value }); }, onblur: () => setTimeout(() => { if (document.activeElement !== area) read(); }) });
   const face = h('div', { className: 'body read', tabIndex: 0, onfocus: () => { if (!pressed) write(area.value.length); } });
   const root = h('div', { className: 'writing' }, face, area);
-  let pressed = false;
+  let pressed = false, tellState = () => {};
+  const syncState = () => {
+    if (area.hidden) return tellState({ bold: false, head: false });
+    const a = area.selectionStart, b = area.selectionEnd, s = area.value, lineStart = a ? s.lastIndexOf('\n', a - 1) + 1 : 0;
+    const isBold = a >= 2 && s.slice(a - 2, a) === '**' && s.slice(b, b + 2) === '**';
+    const isHead = s.startsWith('# ', lineStart);
+    tellState({ bold: isBold, head: isHead });
+  };
+  area.addEventListener('keyup', syncState); area.addEventListener('mouseup', syncState); area.addEventListener('select', syncState); area.addEventListener('focus', syncState);
+  area.addEventListener('blur', () => tellState({ bold: false, head: false }));
   const faint = t => h('i', { className: 'mk' }, t);
   const inline = t => t.split(/(\*\*.+?\*\*|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map(p => (/^\*\*.+\*\*$/.test(p) ? [faint('**'), h('b', {}, p.slice(2, -2)), faint('**')] : /^https?:\/\//.test(p) ? h('a', { href: p, target: '_blank', rel: 'noopener noreferrer' }, p) : p));
   const read = () => {
@@ -71,7 +83,7 @@ function textBody(id) {
     if (s && !s.isCollapsed && face.contains(s.anchorNode)) { const [a, b] = [at(s.anchorNode, s.anchorOffset), at(s.focusNode, s.focusOffset)].sort((x, y) => x - y); return write(a, b); }
     write(c ? at(c.offsetNode, c.offset) : r ? at(r.startContainer, r.startOffset) : area.value.length);
   });
-  const put = (value, a, b) => { area.value = value; write(a, b); patch(id, { body: value }); };
+  const put = (value, a, b) => { area.value = value; write(a, b); patch(id, { body: value }); syncState(); };
   const ready = () => { if (area.hidden) write(area.value.length); };
   const bold = () => {
     ready();
@@ -91,7 +103,7 @@ function textBody(id) {
     area.value = value; patch(id, { body: value }); read();
   };
   read();
-  return { root, bold, head, say };
+  return { root, bold, head, say, onState: fn => { tellState = fn; syncState(); } };
 }
 function listBody(id) {
   const root = h('div', {}), all = () => note(id).items || [], set = items => patch(id, { items });
