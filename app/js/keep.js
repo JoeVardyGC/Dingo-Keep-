@@ -12,7 +12,7 @@ export const allLabels = () => [...new Set(S.lib.notes.flatMap(n => n.labels || 
 export const wears = (n, label) => !!n.labels?.includes(label);
 export function labelNote(id) {
   const list = h('div', {}), box = h('input', { placeholder: 'New label, such as School', ariaLabel: 'New label', maxLength: 30, enterKeyHint: 'done' });
-  const put = (name, on) => { const now = note(id)?.labels || []; patch(id, { labels: on ? [...now, name] : now.filter(x => x !== name) }); draw(); };
+  const put = (name, on) => { const now = note(id)?.labels || []; patch(id, { labels: on ? [...now, name] : now.filter(x => x !== name) }); dispatchEvent(new CustomEvent('notemeta', { detail: id })); draw(); };
   const draw = () => list.replaceChildren(...allLabels().map(name => { const on = wears(note(id), name); return h('button', { className: 'row', role: 'checkbox', ariaChecked: String(on), onclick: () => { put(name, !on); [...list.children].find(b => b.textContent === name)?.focus(); } }, h('i', { style: `--c:${candy.Sky}` }, icon('tag', 19)), h('span', {}, name), on && icon('check', 20)); }));
   const make = e => { e.preventDefault(); const v = box.value.trim().replace(/\s+/g, ' '); if (!v) return box.focus(); const known = allLabels().find(x => alike(x, v)) || v; if (!wears(note(id), known)) put(known, true); box.value = ''; };
   draw();
@@ -51,12 +51,12 @@ export function remindMe(id) {
   const n = note(id), name = faceOf(n), evening = at(0, 18);
   const box = h('input', { type: 'datetime-local', ariaLabel: 'When', value: forBox(n.remind || at(1, 9)), min: forBox(Date.now()) });
   const chosen = () => { const t = new Date(box.value).getTime(); if (!(t > Date.now())) { toast('Choose a time that’s still to come.'); box.focus(); return 0; } return t; };
-  const keep = () => { const t = chosen(); if (!t) return 0; patch(id, { remind: t }); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); return t; };
+  const keep = () => { const t = chosen(); if (!t) return 0; patch(id, { remind: t }); dispatchEvent(new CustomEvent('notemeta', { detail: id })); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); return t; };
   const quick = (label, t) => h('button', { className: 'chip', type: 'button', onclick: () => { box.value = forBox(t); } }, label);
   const d = sheet('Remind me', `About “${name}”`, [
     h('div', { className: 'quick' }, evening > Date.now() + 600_000 && quick('This evening', evening), quick('Tomorrow morning', at(1, 9)), quick('Next week', at(7, 9))),
     h('div', { className: 'field' }, box),
-    h('div', { className: 'pair' }, pill('Save', () => { const t = keep(); if (t) { d.close(); toast(`Dingo will remind you ${whenDue(t).replace(/^T/, 't')}`); } }, { tint: candy.Sky }), n.remind && pill('Remove', () => { patch(id, { remind: 0 }); d.close(); toast('Reminder removed'); })),
+    h('div', { className: 'pair' }, pill('Save', () => { const t = keep(); if (t) { d.close(); toast(`Dingo will remind you ${whenDue(t).replace(/^T/, 't')}`); } }, { tint: candy.Sky }), n.remind && pill('Remove', () => { patch(id, { remind: 0 }); dispatchEvent(new CustomEvent('notemeta', { detail: id })); d.close(); toast('Reminder removed'); })),
     h('p', { className: 'aside' }, 'Dingo reminds you while it’s open. To be reminded when it’s closed too, also put it in your calendar:'),
     h('button', { className: 'row', onclick: () => { const t = keep(); if (t) open(calendarLink(name, t), '_blank', 'noopener'); } }, h('i', { style: `--c:${candy.Sky}` }, icon('calendar-plus', 19)), h('span', {}, 'Google Calendar', h('small', {}, 'Opens with it filled in. Tap Save there')), icon('external-link', 18)),
     h('button', { className: 'row', onclick: () => { const t = keep(); if (t) saveBlob(new Blob([calendarFile(name, t, id)], { type: 'text/calendar' }), 'Dingo reminder.ics'); } }, h('i', { style: `--c:${candy.Tangerine}` }, icon('file-down', 19)), h('span', {}, 'Another calendar', h('small', {}, 'Saves a small file your calendar app opens')))]);

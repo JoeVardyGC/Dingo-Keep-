@@ -5,7 +5,7 @@ import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
 import { bare, openIt } from './files.js';
 import { encryptPayload, isVaulted, lockNote, rememberedPass, rememberOpen, sealNote, unlockedPass, unlockedPayload, unlockNote } from './vault.js';
-import { extras } from './keep.js';
+import { extras, labelNote, remindMe, whenDue } from './keep.js';
 import { joined, listen } from './dictate.js';
 import { url, whyNot } from './store.js';
 
@@ -99,8 +99,19 @@ export function noteScreen(id) {
   if (!list) body.onState?.(({ bold, head }) => { boldBtn.classList.toggle('on', bold); boldBtn.ariaPressed = String(bold); headBtn.classList.toggle('on', head); headBtn.ariaPressed = String(head); });
   const tools = list ? [tool('plus', 'Add an item', () => body.add(), true), tool('brush-cleaning', 'Clear ticked items', () => body.clear())]
     : [boldBtn, headBtn, tool('external-link', 'Link note or PDF', () => body.link()), tool('list-tree', 'Mind map', () => go({ map: 'of' }))];
+  const meta = h('div', { className: 'note-meta' });
+  const drawMeta = () => {
+    const cur = note(id);
+    if (!cur) return;
+    meta.replaceChildren(
+      ...(cur.remind > 0 ? [h('button', { type: 'button', className: 'due', onclick: () => remindMe(id) }, icon('bell', 13), whenDue(cur.remind))] : []),
+      ...(cur.labels || []).map(l => h('button', { type: 'button', onclick: () => labelNote(id) }, icon('tag', 13), l)));
+  };
+  drawMeta();
+  const onMeta = e => { if (!meta.isConnected) return removeEventListener('notemeta', onMeta); if (e.detail === id) drawMeta(); };
+  addEventListener('notemeta', onMeta);
   const links = backlinksOf(id);
-  const root = page(top(id, more), title, when, body.root, pics, links);
+  const root = page(top(id, more), title, when, meta, body.root, pics, links);
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
@@ -235,7 +246,7 @@ function listBody(id, openData, writeFields) {
   let opened = false;
   const insert = at => { const i = { id: uid(), text: '', done: false }; set([...all().slice(0, at), i, ...all().slice(at)]); draw(i.id); };
   const done = i => h('small', { className: 'donetime' }, i.completedAt ? 'Completed ' + longDate(i.completedAt) : 'Completion time unavailable');
-  const row = i => {
+  const row = (i, idx, total) => {
     const t = h('textarea', { rows: 1, value: i.text, ariaLabel: 'Item', data: { id: i.id },
       oninput: e => { e.target.value = e.target.value.replace(/\n/g, ' '); grow(e.target); set(all().map(x => (x.id === i.id ? { ...x, text: e.target.value } : x))); },
       onkeydown: e => {
@@ -249,11 +260,65 @@ function listBody(id, openData, writeFields) {
       set(all().map(x => (x.id === i.id ? { ...x, done: !x.done, completedAt: x.done ? undefined : Date.now() } : x)));
       draw();
     };
-    return [h('li', { className: i.done ? 'done' : '' }, h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: i.text || 'Item', onclick: toggleItem }, h('i', {}, icon('check', 16))), t), i.done && done(i)];
+    const li = h('li', { className: i.done ? 'done' : '', data: { itemId: i.id } },
+      h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: i.text || 'Item', onclick: toggleItem }, h('i', {}, icon('check', 16))),
+      t);
+    if (total > 1) {
+      const handle = h('button', { type: 'button', className: 'drag', ariaLabel: 'Drag to reorder', title: 'Drag to reorder', onpointerdown: p => startDrag(p, li, i.id) }, icon('grip-vertical', 16));
+      li.append(handle);
+    }
+    return [li, i.done && done(i)];
+  };
+  const startDrag = (p, li, itemId) => {
+    if (p.button) return;
+    p.preventDefault();
+    const ul = li.closest('.items');
+    if (!ul) return;
+    const order = all().map(x => x.id);
+    let moved = false;
+    li.classList.add('dragging-row');
+    p.currentTarget.setPointerCapture?.(p.pointerId);
+    const onMove = m => {
+      const rows = [...ul.querySelectorAll('li[data-item-id]')];
+      const curIdx = rows.indexOf(li);
+      for (let k = 0; k < rows.length; k++) {
+        if (rows[k] === li) continue;
+        const r = rows[k].getBoundingClientRect(), mid = r.top + r.height / 2;
+        if ((k < curIdx && m.clientY < mid) || (k > curIdx && m.clientY > mid)) {
+          const from = order.indexOf(itemId), to = order.indexOf(rows[k].dataset.itemId);
+          if (from !== -1 && to !== -1 && from !== to) {
+            order.splice(to, 0, ...order.splice(from, 1));
+            moved = true;
+            if (k < curIdx) ul.insertBefore(li, rows[k]);
+            else ul.insertBefore(li, rows[k].nextSibling);
+          }
+          break;
+        }
+      }
+    };
+    const onUp = () => {
+      li.classList.remove('dragging-row');
+      removeEventListener('pointermove', onMove);
+      removeEventListener('pointerup', onUp);
+      removeEventListener('pointercancel', onUp);
+      if (moved) {
+        const byId = new Map(all().map(x => [x.id, x]));
+        set(order.map(k => byId.get(k)).filter(Boolean));
+        draw();
+      }
+    };
+    addEventListener('pointermove', onMove);
+    addEventListener('pointerup', onUp);
+    addEventListener('pointercancel', onUp);
   };
   const draw = focus => {
+    const items = all(), doneCount = items.filter(i => i.done).length;
+    const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0;
+    const progress = items.length > 0 && h('div', { className: 'list-progress', role: 'status' },
+      h('b', {}, doneCount === items.length ? `All ${items.length} done` : `${doneCount} of ${items.length} done`),
+      h('span', { className: 'list-track', ariaHidden: 'true' }, h('i', { style: `width:${pct}%` })));
     const old = [...((openData ? openData.archived : note(id).archived) || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-    root.replaceChildren(h('ul', { className: 'items' }, all().map(row)), h('button', { className: 'additem', onclick: () => insert(all().length) }, icon('plus', 24), 'Add an item'),
+    root.replaceChildren(...(progress ? [progress] : []), h('ul', { className: 'items' }, items.map((i, idx) => row(i, idx, items.length))), h('button', { className: 'additem', onclick: () => insert(all().length) }, icon('plus', 24), 'Add an item'),
       ...(old.length ? [h('button', { className: 'archive', ariaExpanded: String(opened), onclick: () => { opened = !opened; draw(); } }, h('span', {}, `Archived (${old.length})`), icon(opened ? 'chevron-up' : 'chevron-down', 22)), ...(opened ? old.map(i => h('div', { className: 'old' }, i.text, done(i))) : [])] : []));
     root.querySelectorAll('textarea').forEach(grow);
     if (focus) root.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();

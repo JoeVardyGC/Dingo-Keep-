@@ -115,7 +115,7 @@ function noteCard(n) {
     requestAnimationFrame(() => { if (well.clientWidth) well.append(mapPicture(readMap(n.map), well.clientWidth, 92, isDark())); });
     return open(h('article', { className: 'card map t-lavender' }, h('small', {}, icon('list-tree', 14), 'Mind map'), well, h('h3', {}, name), pinMark(n)), name, show);
   }
-  const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 400);
+  const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 640);
   return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
 }
 /** For someone's first two days, or until they close it. */
