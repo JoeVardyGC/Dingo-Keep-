@@ -548,3 +548,7 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .hb-pills { display: flex; flex-wrap: wrap; gap: 8px; } .hb-pills .chip { height: 36px; padding: 0 14px; font-size: 13.5px; background: var(--line); } .hb-pills .chip.on { background: #4cd964; color: #0b3317; font-weight: 700; }
 .hb-day-picks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .hb-day-picks button { height: 38px; border-radius: 12px; font-weight: 700; background: var(--line); } .hb-day-picks button.on { background: #4cd964; color: #0b3317; }
+/* A tall sheet scrolls inside its body, so its glass rim always runs round the whole sheet */
+.sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
+.sheet > .grip, .sheet > h2, .sheet > .sub { flex: none; }
+.sheet > .sheetbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
