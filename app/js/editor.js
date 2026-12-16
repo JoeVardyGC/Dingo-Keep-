@@ -2,7 +2,7 @@
 import { add, locked, note, patch, S, tick, uid } from './store.js';
 import { $, back as backButton, candy, circle, dialog, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, pill, saveAs, saveBlob, sheet, titleOf, toast } from './ui.js';
 import { back, go } from './nav.js';
-import { addPhotos, dropNote, pickFolder } from './desk.js';
+import { addPhotos, dropNote, noteTintOf, pickFolder, pickNoteTint } from './desk.js';
 import { bare, openIt } from './files.js';
 import { encryptPayload, isVaulted, lockNote, rememberedPass, rememberOpen, sealNote, unlockedPass, unlockedPayload, unlockNote } from './vault.js';
 import { extras, labelNote, remindMe, whenDue } from './keep.js';
@@ -85,6 +85,7 @@ export function noteScreen(id) {
   const more = circle('ellipsis', 'More options', () => menu(more, [
     !list && ['Link note or PDF', 'external-link', () => body.link?.()],
     !list && ['Mind map', 'list-tree', () => go({ map: 'of' })],
+    !list && ['Card color', 'palette', () => pickNoteTint(id)],
     [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
     vaulted && ['Lock note now', 'lock', () => { lockNote(id); back(); toast('Note locked'); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
@@ -109,10 +110,16 @@ export function noteScreen(id) {
       ...(cur.labels || []).map(l => h('button', { type: 'button', onclick: () => labelNote(id) }, icon('tag', 13), l)));
   };
   drawMeta();
-  const onMeta = e => { if (!meta.isConnected) return removeEventListener('notemeta', onMeta); if (e.detail === id) drawMeta(); };
-  addEventListener('notemeta', onMeta);
   const links = backlinksOf(id);
-  const sheetCard = h('div', { className: 'note-sheet glass' + (list ? ' list-sheet' : '') }, title, when, meta, body.root, pics, links);
+  const sheetCard = h('div', { className: 'note-sheet glass' + (list ? ' list-sheet' : noteTintOf(n)) }, title, when, meta, body.root, pics, links);
+  const onMeta = e => {
+    if (!meta.isConnected) return removeEventListener('notemeta', onMeta);
+    if (e.detail === id) {
+      drawMeta();
+      if (!list) sheetCard.className = 'note-sheet glass' + noteTintOf(note(id));
+    }
+  };
+  addEventListener('notemeta', onMeta);
   const root = page(top(id, more), sheetCard);
   if (body.quit) root.quit = body.quit;
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('tag', 'Labels', () => labelNote(id)), tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));

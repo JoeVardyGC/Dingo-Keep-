@@ -82,8 +82,38 @@ function inOrder(list) {
 
 // ---- cards ---------------------------------------------------------------------------------------
 const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
+const NOTE_TINTS = ['sky', 'sage', 'lavender', 'peach', 'rose', 'amber'];
 /** Java's String.hashCode, so a folder wears the same colour here as on the phone. */
-const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
+const hashOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return x; };
+const toneOf = id => TONES[((hashOf(id) % 7) + 7) % 7];
+/** Subtle frosted tint for a text note: explicit pick, else grouped by its first label, else by its id. */
+export const noteTintOf = n => {
+  if (n.tint === 'paper') return '';
+  if (NOTE_TINTS.includes(n.tint)) return ' nt-' + n.tint;
+  const seed = (n.labels?.[0] || n.id || '').toLowerCase();
+  let x = 2166136261;
+  for (let i = 0; i < seed.length; i++) x = Math.imul(x ^ seed.charCodeAt(i), 16777619);
+  x = Math.imul(x ^ (x >>> 16), 2246822507) >>> 0;
+  return ' nt-' + NOTE_TINTS[x % NOTE_TINTS.length];
+};
+export function pickNoteTint(id) {
+  const cur = note(id), opts = [
+    ['', 'Auto', 'linear-gradient(135deg,#93c5fd,#c4b5fd,#fdba8c)'],
+    ['paper', 'White', '#f4f6fc'],
+    ['sky', 'Sky', '#bfdbfe'],
+    ['sage', 'Sage', '#a7f3d0'],
+    ['lavender', 'Lavender', '#ddd6fe'],
+    ['peach', 'Peach', '#fed7aa'],
+    ['rose', 'Rose', '#fecdd3'],
+    ['amber', 'Amber', '#fde68a'],
+  ];
+  const d = sheet('Card color', faceOf(cur), [
+    h('div', { className: 'tint-grid' }, opts.map(([val, label, bg]) => h('button', {
+      type: 'button', className: 'tint-opt' + ((cur.tint || '') === val ? ' on' : ''),
+      onclick: () => { patch(id, { tint: val }); dispatchEvent(new CustomEvent('notemeta', { detail: id })); d.close(); },
+    }, h('i', { style: `background:${bg}` }), h('span', {}, label)))),
+  ]);
+}
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
   const e = it.key === 'hello' ? helloCard() : it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.key === 'habits' ? open(habitCard(), 'Habits', () => go({ page: 'habits' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
@@ -102,8 +132,8 @@ const open = (e, label, act) => {
 const pinMark = n => n.pinned && h('span', { className: 'pinned', title: 'Pinned' }, icon('pin', 14));
 function noteCard(n) {
   const name = faceOf(n), show = () => go({ note: n.id });
-  if (locked(n)) return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'Locked'), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
-  if (isVaulted(n)) return open(h('article', { className: 'card note t-paper vaulted' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'End-to-end encrypted'), h('time', {}, shortDate(n.updated)), pinMark(n)), `${name}, encrypted`, show);
+  if (locked(n)) return open(h('article', { className: 'card note t-paper' + noteTintOf(n) }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'Locked'), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
+  if (isVaulted(n)) return open(h('article', { className: 'card note t-paper vaulted' + noteTintOf(n) }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'End-to-end encrypted'), h('time', {}, shortDate(n.updated)), pinMark(n)), `${name}, encrypted`, show);
   if (n.kind === 'Voice') return voiceCard(n);
   if (n.kind === 'List') {
     const now = Date.now(), all = (n.items || []).filter(i => i.text.trim());
@@ -121,7 +151,7 @@ function noteCard(n) {
     return open(h('article', { className: 'card map t-lavender' }, h('small', {}, icon('list-tree', 14), 'Mind map'), well, h('h3', {}, name), pinMark(n)), name, show);
   }
   const body = (n.title?.trim() ? n.body || '' : (n.body || '').split('\n').slice(1).join('\n')).split('\n').map(l => l.replace(/^# /, '')).filter(l => l.trim()).join('\n').slice(0, 640);
-  return open(h('article', { className: 'card note t-paper' }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
+  return open(h('article', { className: 'card note t-paper' + noteTintOf(n) }, h('h3', {}, name), body && h('p', {}, words(body)), n.images?.length > 0 && photo(n.images[0]), h('time', {}, shortDate(n.updated)), pinMark(n)), name, show);
 }
 /** For someone's first two days, or until they close it. */
 const greeting = () => prefs.greeted && Date.now() - prefs.greeted < 2 * 864e5;
@@ -190,6 +220,7 @@ export function noteMenu(id, at) {
     voice && !lock && ['Rename', 'pencil', () => nameVoice(id)],
     voice && !lock && ['Save to Downloads', 'file-down', () => exportVoice(n)],
     [n.pinned ? 'Unpin' : 'Pin to the top', 'pin', () => patch(id, { pinned: !note(id).pinned })],
+    n.kind === 'Text' && ['Card color', 'palette', () => pickNoteTint(id)],
     ['Move to folder', 'folder-open', () => pickFolder(id, at)], ...extras(id),
     !voice && ['Open', 'external-link', () => go({ note: id })],
     !lock && n.images?.length > 0 && ['Edit picture', 'sliders-horizontal', () => go({ note: id, photo: n.images[0] })],
