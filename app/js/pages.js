@@ -21,7 +21,7 @@ export function todayScreen() {
   const hello = hour >= 5 && hour < 12 ? 'Good Morning' : hour >= 12 && hour < 17 ? 'Good Afternoon' : hour >= 17 && hour < 22 ? 'Good Evening' : 'Good Night';
   const todo = S.lib.notes.filter(n => n.kind === 'List' && !locked(n) && !n.filed).sort((a, b) => a.updated - b.updated).flatMap(n => (n.items || []).filter(i => !i.done && i.text.trim()));
   const soon = reminders().filter(n => n.remind < new Date().setHours(24, 0, 0, 0)).length;
-  const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Desk', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
+  const dotsButton = circle(dots(), 'More options', () => menu(dotsButton, [['Habits', 'circle-dot', () => go({ page: 'habits' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })], ['Your Desk', 'layout-grid', () => go({ page: 'desk', folder: '' })], ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Settings', 'settings', () => go({ settings: true })]]));
   const toDesk = shelf => () => go({ page: 'desk', folder: '', shelf });
   const day = now.toLocaleDateString([], { weekday: 'long' }), dateText = now.toLocaleDateString([], { day: 'numeric', month: 'short' });
   const dayEl = set(day, 55, 37.6, { x: 22, right: 16, css: `top:${u(8)};height:${u(48)};display:flex;align-items:flex-end;line-height:1.05;font-weight:700;letter-spacing:-.035em;` });
@@ -45,13 +45,16 @@ export function todayScreen() {
   const onFont = () => fitAll();
   addEventListener('fonts', onFont);
   requestAnimationFrame(fitAll);
+  const quickBar = h('div', { className: 'today-quick' },
+    h('button', { type: 'button', className: 'glass pill', onclick: () => go({ page: 'habits' }) }, icon('circle-dot', 18), 'Habits'),
+    h('button', { type: 'button', className: 'glass pill', onclick: () => import('./habits.js').then(m => m.openDailyJournal(now)) }, icon('scroll-text', 18), 'Daily journal'));
   const page = h('div', { className: 'page mock dayview' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
     set(prefs.name || 'Your name', 178, 15, { tag: 'button', className: 'who', css: `font-weight:300;text-transform:uppercase;letter-spacing:.01em;${prefs.name ? '' : 'opacity:.85;'}`, onclick: nameMe }),
     h('div', { className: 'hello' }, fade(55, (c, css) => set(hello, 264, 73, { tag: c === 'sharp' ? 'h1' : 'div', line: 90, className: c, css: css + 'font-weight:500;padding:0 ' + u(20) + ';', ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today thought', onclick: () => go({ page: 'thoughts' }) }, set('Thought of the day', 42, 13.4, { x: 17, css: 'font-weight:500;color:#3B6593;' }), set(shortDate(now), 66, 10, { x: 17, css: 'color:#6c6562;' }),
       fade(62, (c, css) => set(`${quote} ${more}`.replace(/\*\*/g, ''), 112, 11.1, { x: 17, right: 14, line: 16 * FIT, className: c + ' clamp5', css, ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today latest', onclick: pic ? () => go({ note: pic.n.id }) : toDesk('Images') }, pic ? photo(pic.name) : icon('images', 56), set('Highlights', 37, 13.4, { x: 25, css: 'font-weight:500;' }), set(shortDate(pic?.n.updated || now), 61, 10.6, { x: 25, css: 'font-weight:500;' })),
-    dateCard));
+    dateCard), quickBar);
   page.quit = () => { ro.disconnect(); removeEventListener('fonts', onFont); };
   return page;
 }

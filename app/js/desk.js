@@ -61,10 +61,10 @@ function items() {
     default: {
       const out = all.filter(n => !n.folder).map(of), pics = pictures();
       const put = (at, ...x) => out.splice(Math.min(at, out.length), 0, ...x), rows = recent();
-      if (!all.length && !folders.length && !rows.length && !prefs.thought && !S.lib.bin.length) return [];
+      if (!all.length && !folders.length && !rows.length && !prefs.thought && !S.lib.bin.length && !(S.lib.habits || []).length) return [];
       // the phone's places for them: Recent second, Files fourth, the pictures after it, Pdf seventh
       if (rows.length) put(1, { key: 'recent', rows });
-      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); put(2, ...folders.map(fold)); if (S.lib.bin.length) out.push({ key: 'bin' });
+      put(3, { key: 'files' }); if (pics.length) put(4, { key: 'highlights', pics }); put(6, { key: 'pdf' }); if (prefs.thought) put(2, { key: 'thought' }); if ((S.lib.habits || []).length) put(2, { key: 'habits' }); put(2, ...folders.map(fold)); if (S.lib.bin.length) out.push({ key: 'bin' });
       if (greeting()) out.unshift({ key: 'hello' });
       return out;
     }
@@ -86,7 +86,7 @@ const TONES = ['sky', 'peach', 'sage', 'blush', 'butter', 'orchid', 'lavender'];
 const toneOf = id => { let x = 0; for (let i = 0; i < id.length; i++) x = (Math.imul(31, x) + id.charCodeAt(i)) | 0; return TONES[((x % 7) + 7) % 7]; };
 function card(it) {
   const files = () => go({ page: 'files', folder: '' });
-  const e = it.key === 'hello' ? helloCard() : it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
+  const e = it.key === 'hello' ? helloCard() : it.key === 'thought' ? open(thoughtOfDay(), 'Thought of the day', () => go({ page: 'thoughts' })) : it.key === 'habits' ? open(habitCard(), 'Habits', () => go({ page: 'habits' })) : it.d ? docFound(it.d) : it.rows ? open(recentCard(it.rows, chip), 'Recent files', files) : it.key === 'files' ? open(collection('Files', 'butter'), 'Files', files)
     : it.key === 'pdf' ? open(collection('PDFs', 'orchid'), 'PDFs', () => (nav.shelf === 'Pdfs' ? files() : swap({ shelf: 'Pdfs' }))) : it.key === 'bin' ? open(binCard(), 'Recycle bin', () => go({ page: 'bin' })) : it.f ? folderCard(it.f) : it.p ? pictureCard(it.p) : it.pics ? highlights(it.pics) : noteCard(it.n);
   e.dataset.key = it.key; if (it.n) { const m = marks(it.n); if (m) e.append(m); }
   if (it.n) hold(e, at => noteMenu(it.n.id, at)); else if (it.f) hold(e, at => folderMenu(it.f.id, at)); else if (it.d) hold(e, at => fileMenu(it.d.id, at)); else hold(e);
@@ -106,9 +106,14 @@ function noteCard(n) {
   if (isVaulted(n)) return open(h('article', { className: 'card note t-paper vaulted' }, h('h3', {}, name), h('p', { className: 'lockrow' }, icon('lock', 16), 'End-to-end encrypted'), h('time', {}, shortDate(n.updated)), pinMark(n)), `${name}, encrypted`, show);
   if (n.kind === 'Voice') return voiceCard(n);
   if (n.kind === 'List') {
-    const all = (n.items || []).filter(i => i.text.trim()), pills = all.slice(0, 4).map(i => h('button', { className: 'check' + (i.done ? ' done' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (dragged) return; const go1 = n.id === 'start-list' && !i.done && !e.target.closest('i') && TRY[i.id]; if (go1) go1(); else tick(n.id, i.id); } },
-      h('i', {}, i.done && icon('check', 14)), h('span', {}, i.text)));
-    return open(h('article', { className: 'card list t-sage' }, h('h3', {}, titleOf(n)), pills, all.length > 4 && h('p', { className: 'more' }, `${all.length - 4} more`), !all.length && h('p', { className: 'more' }, 'Nothing on it yet'), pinMark(n)), name, show);
+    const now = Date.now(), all = (n.items || []).filter(i => i.text.trim());
+    const overdueCount = all.filter(i => !i.done && i.due > 0 && i.due < now).length;
+    const pills = all.slice(0, 4).map(i => {
+      const over = !i.done && i.due > 0 && i.due < now;
+      return h('button', { className: 'check' + (i.done ? ' done' : '') + (over ? ' overdue' : ''), role: 'checkbox', ariaChecked: String(i.done), onclick: e => { e.stopPropagation(); if (dragged) return; const go1 = n.id === 'start-list' && !i.done && !e.target.closest('i') && TRY[i.id]; if (go1) go1(); else tick(n.id, i.id); } },
+        h('i', {}, i.done && icon('check', 14)), h('span', {}, i.text));
+    });
+    return open(h('article', { className: 'card list t-sage' }, h('h3', {}, titleOf(n)), pills, overdueCount > 0 && h('p', { className: 'more overdue-more' }, icon('clock', 12), count(overdueCount, 'overdue', 'overdue')), all.length > 4 && h('p', { className: 'more' }, `${all.length - 4} more`), !all.length && h('p', { className: 'more' }, 'Nothing on it yet'), pinMark(n)), name, show);
   }
   if (n.kind === 'Map') {
     const well = h('div', { className: 'well' });
@@ -129,6 +134,24 @@ const helloCard = () => h('article', { className: 'card hello-card' },
 const binCard = () => h('article', { className: 'card folder collection bincard t-peach' }, icon('trash-2', 58), h('h3', {}, 'Bin'), h('small', {}, count(S.lib.bin.length, 'thing', 'things') + ' you deleted'));
 /** The app's own thought, a new one every day. */
 function thoughtOfDay() { const [quote, more] = thoughtFor(); return h('article', { className: 'card note t-paper daily' }, h('h3', {}, 'Thought of the day'), h('p', {}, `“${quote}”`), h('p', { className: 'under' }, more.replaceAll('**', '')), h('time', {}, shortDate(Date.now()))); }
+/** Compact Habits summary card on the Desk when the user has active habits. */
+function habitCard() {
+  const list = S.lib.habits || [], now = new Date(), dow = now.getDay(), two = n => String(n).padStart(2, '0');
+  const keyOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const dueOn = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const doneOn = (hb, k) => Number(hb.logs?.[k] || 0) >= (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
+  const key = keyOf(now), due = list.filter(x => dueOn(x, now)), done = due.filter(x => doneOn(x, key)).length;
+  const dots7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 6), k = keyOf(d), dd = list.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
+    const cls = !dd.length ? 'none' : dn === 0 ? 'miss' : dn < dd.length ? 'l2' : 'l4';
+    return h('i', { className: 'hb-px ' + cls + (i === 6 ? ' now' : '') });
+  });
+  return h('article', { className: 'card habitcard t-sage' },
+    h('small', {}, icon('circle-dot', 14), 'Habits'),
+    h('h3', {}, `${done}/${due.length}`),
+    h('p', {}, done === due.length && due.length ? 'All done today' : `${due.length - done} left today`),
+    h('div', { className: 'habitcard-dots', ariaHidden: 'true' }, dots7));
+}
 const TEXTURE = [0.94, 1, 0.9, 1, 0.96, 1, 0.92];
 export function voiceCard(n) {
   const w = n.wave?.length ? n.wave : [0.5], bars = Array.from({ length: 15 }, (_, i) => {
@@ -285,9 +308,8 @@ export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'
 const syncLabel = () => (S.demo ? 'Sign in to sync' : S.status === 'saving' || S.status === 'loading' ? 'Syncing…' : S.status === 'failed' || S.status === 'offline' ? 'Retry sync' : 'Sync now');
 function syncNow() { if (S.demo) return signIn(); if (S.status === 'saved' && S.drive) toast('Checking Google Drive…'); mend(); }
 const places = () => [
-  ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
-  ['Templates', 'layers', () => import('./templates.js').then(m => m.openTemplates(nav.page === 'desk' ? nav.folder : ''))],
-  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], [syncLabel(), 'cloud', syncNow], ['Settings', 'settings', () => go({ settings: true })],
+  ['Today', 'sun', () => go({ page: 'today' })], ['Habits', 'circle-dot', () => go({ page: 'habits' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
+  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], [syncLabel(), 'cloud', syncNow], ['Settings', 'settings', () => go({ settings: true })],
 ];
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
 export function openSearch() {

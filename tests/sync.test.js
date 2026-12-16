@@ -138,3 +138,14 @@ test('labels, the archive and reminders travel with a note', () => {
   const a = lib({ notes: [note('n', 9, { labels: ['School'], filed: 8, remind: 99 })] }), m = merge(decode(encode(a)), lib({ notes: [note('n', 5)] }));
   assert.deepEqual([m.notes[0].labels, m.notes[0].filed, m.notes[0].remind], [['School'], 8, 99]);
 });
+
+test('habits merge per-day check-ins across devices and respect deletions', () => {
+  const h1 = { id: 'h1', title: 'Run', logs: { '2026-12-15': 1 }, logAt: { '2026-12-15': 10 }, updated: 10 };
+  const h2 = { id: 'h1', title: 'Run 5k', logs: { '2026-12-16': 1 }, logAt: { '2026-12-16': 20 }, updated: 20 };
+  const merged = merge(decode(encode(lib({ habits: [h1] }))), lib({ habits: [h2] }));
+  assert.equal(merged.habits.length, 1);
+  assert.equal(merged.habits[0].title, 'Run 5k');
+  assert.deepEqual(merged.habits[0].logs, { '2026-12-15': 1, '2026-12-16': 1 });
+  const gone = merge(merged, lib({ deletedHabits: { h1: 30 } }));
+  assert.equal(gone.habits.length, 0);
+});

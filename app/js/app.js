@@ -23,7 +23,7 @@ const TOOL = {
   crop: () => import('./tools.js').then(m => m.cropScreen), sign: () => import('./tools.js').then(m => m.signScreen),
 };
 const make = {
-  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? import('./tools.js').then(m => m.toolsScreen()) : nav.page === 'bin' ? import('./bin.js').then(m => m.binScreen()) : deskScreen()),
+  base: () => (nav.page === 'today' ? todayScreen() : nav.page === 'thoughts' ? thoughtsScreen() : nav.page === 'habits' ? import('./habits.js').then(m => m.habitsScreen()) : nav.page === 'files' ? filesScreen() : nav.page === 'tools' ? import('./tools.js').then(m => m.toolsScreen()) : nav.page === 'bin' ? import('./bin.js').then(m => m.binScreen()) : deskScreen()),
   settings: () => import('./settings.js').then(m => m.settingsScreen()),
   note: () => (note(nav.note)?.kind === 'Map' ? import('./mapeditor.js').then(m => m.mapEditor(nav.note)) : noteScreen(nav.note)),
   map: () => import('./mapeditor.js').then(m => m.mapEditor(nav.note, note(nav.note))),

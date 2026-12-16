@@ -1,0 +1,432 @@
+// Habits & Daily Journal: day-at-a-glance ring, 14-day momentum, chains, monthly heatmap & year in pixels.
+import { add, addHabit, habit, logHabit, patchHabit, removeHabit, S } from './store.js';
+import { back as backButton, candy, circle, dialog, h, icon, pill, prefs, sheet, toast } from './ui.js';
+import { back, go } from './nav.js';
+
+const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const two = n => String(n).padStart(2, '0');
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+export function scheduledOn(hb, date) {
+  const dow = date.getDay();
+  if (hb.repeat === 'weekdays') return dow >= 1 && dow <= 5;
+  if (hb.repeat === 'weekends') return dow === 0 || dow === 6;
+  if (hb.repeat === 'custom' && Array.isArray(hb.days) && hb.days.length) return hb.days.includes(dow);
+  return true;
+}
+export const valueOn = (hb, key) => Number(hb.logs?.[key] || 0);
+export const targetOf = hb => (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
+export const isDoneOn = (hb, key) => valueOn(hb, key) >= targetOf(hb);
+
+const repeatText = hb => {
+  if (hb.repeat === 'weekdays') return 'Weekdays';
+  if (hb.repeat === 'weekends') return 'Weekends';
+  if (hb.repeat === 'custom' && hb.days?.length) return hb.days.map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ');
+  return 'Every day';
+};
+const subtitleOf = hb => {
+  const parts = [repeatText(hb)];
+  if (hb.mode === 'count') parts.push(`${targetOf(hb)} ${hb.unit || 'times'}`);
+  if (hb.kind === 'break') parts.push('resist');
+  return parts.join(' · ');
+};
+
+function dayRate(habits, date) {
+  const key = dayKey(date), due = habits.filter(x => scheduledOn(x, date));
+  if (!due.length) return { done: 0, total: 0, pct: -1 };
+  const done = due.filter(x => isDoneOn(x, key)).length;
+  return { done, total: due.length, pct: done / due.length };
+}
+
+function streaks(habits, today = new Date()) {
+  if (!habits.length) return { current: 0, best: 0 };
+  let cur = 0, best = 0, run = 0;
+  // check last 365 days
+  const flags = [];
+  for (let i = 364; i >= 0; i--) {
+    const d = addDays(today, -i), r = dayRate(habits, d);
+    if (r.total === 0) continue;
+    const hit = r.done > 0 && r.done === r.total;
+    flags.push({ isToday: i === 0, hit, any: r.done > 0 });
+    if (hit) { run++; if (run > best) best = run; } else run = 0;
+  }
+  for (let i = flags.length - 1; i >= 0; i--) {
+    if (flags[i].hit) cur++;
+    else if (flags[i].isToday) continue; // today still in progress
+    else break;
+  }
+  return { current: cur, best };
+}
+
+/** Compact summary used by the Desk card and Today overview. */
+export function habitsSummary(now = new Date()) {
+  const list = S.lib.habits || [];
+  const today = dayRate(list, now);
+  const { current, best } = streaks(list, now);
+  const days7 = Array.from({ length: 7 }, (_, i) => dayRate(list, addDays(now, i - 6)));
+  return { count: list.length, done: today.done, total: today.total, streak: current, best, days7 };
+}
+
+/** 1-tap Daily Journal: opens today's reflection note or creates one linked to today's habits. */
+export function openDailyJournal(date = new Date()) {
+  const key = dayKey(date);
+  const existing = S.lib.notes.find(n => !n.filed && n.kind === 'Text' && n.journalDate === key);
+  if (existing) return go({ note: existing.id });
+  const title = date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const due = (S.lib.habits || []).filter(x => scheduledOn(x, date));
+  const lines = due.length
+    ? ['', '# Today’s Habits', ...due.map(x => {
+      const v = valueOn(x, key), t = targetOf(x), ok = v >= t;
+      return `${ok ? '✓' : '○'} ${x.title}${x.mode === 'count' ? ` (${v} of ${t}${x.unit ? ' ' + x.unit : ''})` : ''}`;
+    })]
+    : [];
+  const created = add('Text', {
+    title,
+    body: `How did today go?\n${lines.join('\n')}`.trim(),
+    labels: ['Journal'],
+    journalDate: key,
+  });
+  go({ note: created.id });
+}
+
+function ringSvg(done, total, size = 76, stroke = 7) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, pct = total ? done / total : 0;
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const s = el('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'hb-ring-svg', 'aria-hidden': 'true' });
+  s.append(
+    el('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: 'currentColor', 'stroke-width': stroke, opacity: '.14' }),
+    el('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: '#00a896', 'stroke-width': stroke, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c * (1 - pct), transform: `rotate(-90 ${size / 2} ${size / 2})` }),
+  );
+  return s;
+}
+
+const heatClass = (pct, isFuture) => {
+  if (isFuture || pct < 0) return 'none';
+  if (pct === 0) return 'miss';
+  if (pct < 0.45) return 'l1';
+  if (pct < 0.8) return 'l2';
+  if (pct < 1) return 'l3';
+  return 'l4';
+};
+
+const ordinal = n => {
+  const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+export function habitsScreen() {
+  const root = h('div', { className: 'page desktop habits' });
+  let tab = 'today', offset = 0, filterId = 'all', monthDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+  const openEditor = existing => {
+    const isEdit = !!existing;
+    const state = {
+      title: existing?.title || '',
+      kind: existing?.kind || 'build',
+      mode: existing?.mode || 'tick',
+      target: existing?.target || 20,
+      unit: existing?.unit || 'min',
+      repeat: existing?.repeat || 'daily',
+      days: existing?.days ? [...existing.days] : [1, 2, 3, 4, 5],
+      chain: existing?.chain || '',
+      remindTime: existing?.remindTime || '',
+    };
+    const titleInput = h('input', { placeholder: 'Add title (e.g. Daily Reading, Run)', ariaLabel: 'Habit title', value: state.title, maxLength: 60 });
+    const targetInput = h('input', { type: 'number', min: 1, max: 999, value: String(state.target), ariaLabel: 'Daily target' });
+    const unitInput = h('input', { placeholder: 'min, glasses, pages…', value: state.unit, ariaLabel: 'Unit', maxLength: 18 });
+    const chainInput = h('input', { placeholder: 'Optional group (e.g. Morning Routine)', value: state.chain, ariaLabel: 'Chain group', maxLength: 36 });
+    const timeInput = h('input', { type: 'time', value: state.remindTime, ariaLabel: 'Time of day' });
+
+    const countRow = h('div', { className: 'hb-form-pair', hidden: state.mode !== 'count' },
+      h('label', {}, 'Target', h('div', { className: 'field' }, targetInput)),
+      h('label', {}, 'Unit', h('div', { className: 'field' }, unitInput)));
+    const customDays = h('div', { className: 'hb-day-picks', hidden: state.repeat !== 'custom' });
+    const drawDays = () => customDays.replaceChildren(...DAYS.map((lbl, idx) => h('button', {
+      type: 'button', className: state.days.includes(idx) ? 'on' : '',
+      onclick: () => {
+        if (state.days.includes(idx)) { if (state.days.length > 1) state.days = state.days.filter(x => x !== idx); }
+        else state.days = [...state.days, idx].sort();
+        drawDays();
+      },
+    }, lbl)));
+    drawDays();
+
+    const seg = (opts, cur, pick) => {
+      const box = h('div', { className: 'segments' });
+      const paint = () => box.replaceChildren(...opts.map(([val, lbl]) => h('button', { type: 'button', className: cur() === val ? 'on' : '', onclick: () => { pick(val); paint(); } }, lbl)));
+      paint();
+      return box;
+    };
+
+    const repeatBox = h('div', { className: 'hb-pills' });
+    const drawRepeat = () => repeatBox.replaceChildren(...[['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekends', 'Weekends'], ['custom', 'Custom…']].map(([val, lbl]) => h('button', {
+      type: 'button', className: 'chip' + (state.repeat === val ? ' on' : ''),
+      onclick: () => { state.repeat = val; customDays.hidden = val !== 'custom'; drawRepeat(); },
+    }, lbl)));
+    drawRepeat();
+
+    const chains = [...new Set((S.lib.habits || []).map(x => (x.chain || '').trim()).filter(Boolean))];
+    const chainChips = chains.length > 0 && h('div', { className: 'quick' }, chains.map(c => h('button', { type: 'button', className: 'chip', onclick: () => { chainInput.value = c; } }, c)));
+
+    const save = () => {
+      const title = titleInput.value.trim();
+      if (!title) { titleInput.focus(); return toast('Give your habit a name.'); }
+      const payload = {
+        title,
+        kind: state.kind,
+        mode: state.mode,
+        target: state.mode === 'count' ? Math.max(1, parseInt(targetInput.value, 10) || 1) : 1,
+        unit: state.mode === 'count' ? unitInput.value.trim() : '',
+        repeat: state.repeat,
+        days: state.repeat === 'custom' ? state.days : [0, 1, 2, 3, 4, 5, 6],
+        chain: chainInput.value.trim(),
+        remindTime: timeInput.value,
+      };
+      if (isEdit) { patchHabit(existing.id, payload); toast('Habit updated'); }
+      else { addHabit(payload); toast(`“${title}” added`); }
+      d.close();
+      draw();
+    };
+
+    const drop = () => {
+      dialog({
+        title: `Delete “${existing.title}”?`, name: 'trash-2', danger: true,
+        body: 'Its streak and completion history will be removed from your Drive.',
+        yes: 'Delete',
+        go: () => { removeHabit(existing.id); d.close(); draw(); toast('Habit deleted'); },
+      });
+    };
+
+    const d = sheet(isEdit ? 'Edit habit' : 'New habit', 'Synced privately in your Google Drive', [
+      h('div', { className: 'hb-form' },
+        h('div', { className: 'field' }, titleInput),
+        seg([['build', 'Build a habit'], ['break', 'Break a habit']], () => state.kind, v => { state.kind = v; }),
+        h('div', { className: 'hb-group' },
+          h('label', {}, 'What counts as success?'),
+          seg([['tick', 'Just tick it off'], ['count', 'Count / Minutes']], () => state.mode, v => { state.mode = v; countRow.hidden = v !== 'count'; }),
+          countRow),
+        h('div', { className: 'hb-group' }, h('label', {}, 'Repeat'), repeatBox, customDays),
+        h('div', { className: 'hb-group' },
+          h('label', {}, 'Chain / Group (optional)'),
+          h('div', { className: 'field' }, chainInput),
+          chainChips),
+        h('div', { className: 'hb-group' },
+          h('label', {}, 'Time of day (optional)'),
+          h('div', { className: 'field' }, timeInput)),
+        h('div', { className: 'pair' },
+          pill(isEdit ? 'Save changes' : 'Save habit', save, { tint: candy.Mint }),
+          isEdit && pill('Delete', drop, { tint: candy.Tomato }))),
+    ]);
+    setTimeout(() => titleInput.focus(), 60);
+  };
+
+  const quickAddStarters = () => {
+    const presets = [
+      { title: 'Daily Reading', kind: 'build', mode: 'count', target: 20, unit: 'min', repeat: 'daily', chain: 'Evening Wind-down', remindTime: '20:30' },
+      { title: 'Drink Water', kind: 'build', mode: 'count', target: 8, unit: 'glasses', repeat: 'daily', chain: '' },
+      { title: 'Morning Walk', kind: 'build', mode: 'tick', target: 1, unit: '', repeat: 'daily', chain: 'Morning Routine', remindTime: '07:30' },
+      { title: 'Stretch', kind: 'build', mode: 'tick', target: 1, unit: '', repeat: 'daily', chain: 'Morning Routine' },
+    ];
+    for (const p of presets) addHabit(p);
+    toast('Added 4 starter habits');
+    draw();
+  };
+
+  const toggleHabit = (hb, key) => {
+    const cur = valueOn(hb, key), target = targetOf(hb);
+    if (hb.mode === 'count') {
+      const next = cur >= target ? 0 : cur + 1;
+      logHabit(hb.id, key, next);
+      if (next === target) toast(`“${hb.title}” completed!`);
+    } else {
+      logHabit(hb.id, key, cur >= 1 ? 0 : 1);
+    }
+    draw();
+  };
+
+  const habitRow = (hb, key) => {
+    const val = valueOn(hb, key), target = targetOf(hb), done = val >= target;
+    const action = hb.mode === 'count'
+      ? h('button', {
+        type: 'button', className: 'hb-check count' + (done ? ' on' : ''),
+        ariaLabel: `${hb.title}: ${val} of ${target}. Tap to log`,
+        onclick: e => { e.stopPropagation(); toggleHabit(hb, key); },
+      }, done ? icon('check', 18) : h('span', {}, val > 0 ? `${val}/${target}` : String(target)))
+      : h('button', {
+        type: 'button', className: 'hb-check' + (done ? ' on' : ''),
+        role: 'checkbox', ariaChecked: String(done), ariaLabel: hb.title,
+        onclick: e => { e.stopPropagation(); toggleHabit(hb, key); },
+      }, icon('check', 18));
+    return h('div', { className: 'hb-row' + (done ? ' done' : ''), role: 'button', tabIndex: 0, onclick: () => openEditor(hb), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEditor(hb); } } },
+      h('div', { className: 'hb-row-txt' },
+        h('b', {}, hb.title),
+        h('small', {}, subtitleOf(hb), hb.remindTime && ` · ${hb.remindTime}`)),
+      action);
+  };
+
+  const todayView = (list, today) => {
+    const viewDate = addDays(today, offset), key = dayKey(viewDate);
+    const due = list.filter(x => scheduledOn(x, viewDate));
+    const doneNow = due.filter(x => isDoneOn(x, key)).length;
+    const { current, best } = streaks(list, today);
+
+    // 14-day momentum grid
+    const days14 = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13));
+    let momDone = 0, momTotal = 0;
+    const cells = days14.map(d => {
+      const r = dayRate(list, d);
+      momDone += r.done; momTotal += r.total;
+      return h('span', { className: 'hb-px ' + heatClass(r.pct, false) + (sameDay(d, today) ? ' now' : ''), title: `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}: ${r.done}/${r.total}` });
+    });
+
+    const dateTitle = offset === 0 ? 'Today' : offset === -1 ? 'Yesterday' : viewDate.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+
+    // Group chained vs standalone habits
+    const chains = new Map(), solo = [];
+    for (const hb of due) {
+      const c = (hb.chain || '').trim();
+      if (c) { if (!chains.has(c)) chains.set(c, []); chains.get(c).push(hb); }
+      else solo.push(hb);
+    }
+
+    const groups = [];
+    for (const [name, items] of chains) {
+      const cDone = items.filter(x => isDoneOn(x, key)).length;
+      groups.push(h('section', { className: 'hb-chain glass' },
+        h('header', { className: 'hb-chain-head' },
+          h('span', {}, icon('layers', 15), h('b', {}, name)),
+          h('small', {}, `${cDone}/${items.length}`)),
+        h('div', { className: 'hb-chain-list' }, items.map(x => habitRow(x, key)))));
+    }
+    for (const hb of solo) groups.push(h('div', { className: 'hb-solo glass' }, habitRow(hb, key)));
+
+    return h('div', { className: 'hb-body' },
+      h('div', { className: 'hb-bento' },
+        h('div', { className: 'hb-card hb-ring-card glass' },
+          h('div', { className: 'hb-ring-wrap' }, ringSvg(doneNow, due.length, 82, 8), h('b', {}, `${doneNow}/${due.length}`)),
+          h('small', {}, offset === 0 ? 'Today' : dateTitle)),
+        h('button', { type: 'button', className: 'hb-card hb-mom-card glass', onclick: () => { tab = 'progress'; draw(); } },
+          h('div', { className: 'hb-mom-head' }, h('span', {}, 'MOMENTUM'), icon('chevron-right', 15)),
+          h('div', { className: 'hb-mom-body' },
+            h('div', { className: 'hb-px-grid' }, cells),
+            h('div', { className: 'hb-mom-num' }, h('b', {}, String(momDone)), h('small', {}, `of ${momTotal}`))))),
+      h('div', { className: 'hb-actions' },
+        h('button', { type: 'button', className: 'hb-act glass', onclick: () => openDailyJournal(viewDate) }, icon('scroll-text', 18), h('span', {}, 'Journal')),
+        h('button', { type: 'button', className: 'hb-act glass', onclick: () => { tab = 'progress'; draw(); } }, icon('sparkles', 18), h('span', {}, current ? `${current} day streak` : `${best || 0} best`)),
+        h('button', { type: 'button', className: 'hb-act glass', onclick: () => openEditor(null) }, icon('plus', 18), h('span', {}, 'New habit'))),
+      h('div', { className: 'hb-daynav' },
+        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Previous day', onclick: () => { offset--; draw(); } }, icon('chevron-left', 18)),
+        h('h2', {}, dateTitle),
+        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Next day', disabled: offset >= 0, onclick: () => { if (offset < 0) { offset++; draw(); } } }, icon('chevron-right', 18))),
+      list.length === 0
+        ? h('div', { className: 'hb-empty glass' },
+          icon('circle-dot', 36),
+          h('h3', {}, 'Build momentum every day'),
+          h('p', {}, 'Track daily habits, chains, and streaks privately in your own Google Drive — right alongside your notes and Journal.'),
+          h('div', { className: 'pair' },
+            pill('Create first habit', () => openEditor(null), { tint: candy.Mint, name: 'plus' }),
+            pill('Load 4 starter habits', quickAddStarters)))
+        : due.length === 0
+          ? h('div', { className: 'hb-empty glass' }, h('h3', {}, 'Rest day'), h('p', {}, 'No habits are scheduled for this day.'))
+          : h('div', { className: 'hb-list' }, groups));
+  };
+
+  const progressView = (list, today) => {
+    const scope = filterId === 'all' ? list : list.filter(x => x.id === filterId);
+    const { current, best } = streaks(scope, today);
+
+    // Weekday averages (last 60 days)
+    const wkSum = Array(7).fill(0), wkCnt = Array(7).fill(0);
+    for (let i = 0; i < 60; i++) {
+      const d = addDays(today, -i), r = dayRate(scope, d);
+      if (r.total > 0) { wkSum[d.getDay()] += r.pct; wkCnt[d.getDay()]++; }
+    }
+    const wkPct = wkSum.map((s, i) => (wkCnt[i] ? Math.round((s / wkCnt[i]) * 100) : 0));
+
+    // Last 14 days hit count
+    let last14 = 0;
+    for (let i = 0; i < 14; i++) {
+      const r = dayRate(scope, addDays(today, -i));
+      if (r.total > 0 && r.done > 0) last14++;
+    }
+    const badge = last14 >= 12 ? 'Dedicated' : last14 >= 7 ? 'Consistent' : last14 >= 3 ? 'Building' : 'Starting';
+
+    // Monthly calendar
+    const yr = monthDate.getFullYear(), mo = monthDate.getMonth();
+    const firstDow = new Date(yr, mo, 1).getDay(), daysInMonth = new Date(yr, mo + 1, 0).getDate();
+    const calCells = [
+      ...DAYS.map(d => h('span', { className: 'hb-cal-dow' }, d)),
+      ...Array.from({ length: firstDow }, () => h('span', { className: 'hb-cal-pad' })),
+      ...Array.from({ length: daysInMonth }, (_, idx) => {
+        const d = new Date(yr, mo, idx + 1), future = d > today;
+        const r = future ? { pct: -1 } : dayRate(scope, d);
+        return h('span', { className: 'hb-cal-day ' + heatClass(r.pct, future) + (sameDay(d, today) ? ' now' : '') }, String(idx + 1));
+      }),
+    ];
+
+    // Year in Pixels (current year)
+    const yearNow = today.getFullYear();
+    let yrDone = 0, yrSched = 0;
+    const cols = MONTHS.map((mName, mIdx) => {
+      const maxD = new Date(yearNow, mIdx + 1, 0).getDate();
+      const colCells = [];
+      for (let day = 1; day <= 31; day++) {
+        if (day > maxD) { colCells.push(h('i', { className: 'hb-yp pad' })); continue; }
+        const d = new Date(yearNow, mIdx, day), future = d > today;
+        const r = future ? { done: 0, total: 0, pct: -1 } : dayRate(scope, d);
+        if (!future && r.total > 0) { yrSched++; if (r.done === r.total) yrDone++; }
+        colCells.push(h('i', { className: 'hb-yp ' + heatClass(r.pct, future) }));
+      }
+      return h('div', { className: 'hb-yp-col' }, h('small', {}, mName), ...colCells);
+    });
+    const yrPct = yrSched ? Math.round((yrDone / yrSched) * 100) : 0;
+
+    return h('div', { className: 'hb-body' },
+      list.length > 0 && h('div', { className: 'hb-filter-bar' },
+        h('button', { type: 'button', className: 'chip glass' + (filterId === 'all' ? ' on' : ''), onclick: () => { filterId = 'all'; draw(); } }, 'All habits'),
+        ...list.map(hb => h('button', { type: 'button', className: 'chip glass' + (filterId === hb.id ? ' on' : ''), onclick: () => { filterId = hb.id; draw(); } }, hb.title))),
+      h('section', { className: 'hb-card glass hb-stat-card' },
+        h('div', { className: 'hb-stat-top' },
+          h('span', { className: 'hb-streak-line' }, h('b', {}, `⚡ ${current}`), h('span', {}, `Best ${best}`)),
+          h('span', { className: 'hb-badge' }, badge)),
+        h('div', { className: 'hb-bars' }, DAYS.map((d, i) => h('div', { className: 'hb-bar-col' },
+          h('div', { className: 'hb-bar-track' }, h('i', { style: `height:${Math.max(6, wkPct[i])}%`, className: wkPct[i] >= 75 ? 'high' : wkPct[i] > 0 ? 'mid' : '' })),
+          h('small', { className: today.getDay() === i ? 'now' : '' }, d))))),
+      h('section', { className: 'hb-card glass hb-cal-card' },
+        h('div', { className: 'hb-cal-head' },
+          h('button', { type: 'button', className: 'circle glass', style: 'width:34px;height:34px', ariaLabel: 'Previous month', onclick: () => { monthDate = new Date(yr, mo - 1, 1); draw(); } }, icon('chevron-left', 16)),
+          h('b', {}, `${FULL_MONTHS[mo]} ${yr}`),
+          h('button', { type: 'button', className: 'circle glass', style: 'width:34px;height:34px', ariaLabel: 'Next month', disabled: yr === today.getFullYear() && mo >= today.getMonth(), onclick: () => { monthDate = new Date(yr, mo + 1, 1); draw(); } }, icon('chevron-right', 16))),
+        h('div', { className: 'hb-cal-grid' }, calCells),
+        h('div', { className: 'hb-legend' }, h('small', {}, '0%'), ...['miss', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { className: 'hb-px ' + c })), h('small', {}, '100%'))),
+      h('section', { className: 'hb-card glass hb-year-card' },
+        h('div', { className: 'hb-year-head' },
+          h('div', {}, h('small', {}, `YEAR IN PIXELS · ${yearNow}`), h('div', { className: 'hb-year-big' }, h('b', {}, `${yrPct}%`), h('span', {}, `${yrDone} of ${yrSched} days`))),
+          h('span', { className: 'hb-badge' }, badge)),
+        h('div', { className: 'hb-yp-wrap' }, cols),
+        h('p', { className: 'hb-year-foot' }, `${last14} of your last 14 days active`)));
+  };
+
+  const draw = () => {
+    const today = new Date(), list = S.lib.habits || [];
+    const hr = today.getHours();
+    const hello = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening';
+    const niceDate = `${today.toLocaleDateString([], { weekday: 'long', month: 'long' })} ${ordinal(today.getDate())}`;
+    const addBtn = circle('plus', 'New habit', () => openEditor(null), 44, 22);
+    const tabs = h('div', { className: 'tabs glass hb-tabs' },
+      h('button', { type: 'button', ariaPressed: String(tab === 'today'), onclick: () => { tab = 'today'; draw(); } }, 'Today'),
+      h('button', { type: 'button', ariaPressed: String(tab === 'progress'), onclick: () => { tab = 'progress'; draw(); } }, 'Progress & Year'));
+    root.replaceChildren(
+      h('header', { className: 'top' }, backButton(back), h('div', { className: 'hb-head-txt' }, h('small', {}, niceDate), h('h1', {}, hello)), addBtn),
+      tabs,
+      tab === 'today' ? todayView(list, today) : progressView(list, today));
+  };
+  root.refresh = draw;
+  draw();
+  return root;
+}

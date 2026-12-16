@@ -6,7 +6,7 @@ const FORMAT = 'artefact-cloud', VERSION = 1, DAY = 86_400_000;
 /** How long the recycle bin keeps a thing. */
 export const KEPT_DAYS = 30;
 
-export const emptyLibrary = () => ({ notes: [], folders: [], files: [], locked: [], deletedNotes: {}, deletedFolders: {}, deletedFiles: {}, bin: [], cleared: {} });
+export const emptyLibrary = () => ({ notes: [], folders: [], files: [], habits: [], locked: [], deletedNotes: {}, deletedFolders: {}, deletedFiles: {}, deletedHabits: {}, bin: [], cleared: {} });
 const list = v => (Array.isArray(v) ? v : []);
 const times = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).map(([k, t]) => [k, Number(t) || 0]));
 
@@ -18,6 +18,7 @@ export function decode(text) {
   return {
     notes: list(o.notes).filter(n => n && n.id), folders: list(o.folders).filter(f => f && f.id),
     files: list(o.files).filter(f => f && f.id), deletedFiles: times(o.deletedFiles),
+    habits: list(o.habits).filter(x => x && x.id), deletedHabits: times(o.deletedHabits),
     locked: list(o.locked).map(String), deletedNotes: times(o.deletedNotes), deletedFolders: times(o.deletedFolders),
     bin: list(o.bin).filter(b => b && b.id && b.item), cleared: times(o.cleared), ...(Number(o.erased) ? { erased: Number(o.erased) } : {}),
     ...(o.look && typeof o.look === 'object' ? { look: o.look } : {}),
@@ -33,8 +34,8 @@ const changed = f => f.updated || f.created || 0;
 function since(lib, t) {
   if (!t || lib.erased === t) return lib;
   const { look, ...rest } = lib, newer = x => Math.max(changed(x), x.moved || 0) > t, late = o => Object.fromEntries(Object.entries(o || {}).filter(([, at]) => at > t));
-  return { ...rest, erased: t, notes: lib.notes.filter(newer), folders: lib.folders.filter(newer), files: list(lib.files).filter(newer), bin: list(lib.bin).filter(b => b.at > t),
-    deletedNotes: late(lib.deletedNotes), deletedFolders: late(lib.deletedFolders), deletedFiles: late(lib.deletedFiles), cleared: late(lib.cleared), ...(look?.updated > t ? { look } : {}) };
+  return { ...rest, erased: t, notes: lib.notes.filter(newer), folders: lib.folders.filter(newer), files: list(lib.files).filter(newer), habits: list(lib.habits).filter(newer), bin: list(lib.bin).filter(b => b.at > t),
+    deletedNotes: late(lib.deletedNotes), deletedFolders: late(lib.deletedFolders), deletedFiles: late(lib.deletedFiles), deletedHabits: late(lib.deletedHabits), cleared: late(lib.cleared), ...(look?.updated > t ? { look } : {}) };
 }
 /**
  * Two copies of the notes as one. For each note the later edit wins, and its folder is the later
@@ -65,17 +66,34 @@ export function merge(mine, theirs, now = Date.now()) {
   const files = join(mine.files, theirs.files, (a, b) => ({ ...(changed(a) > changed(b) ? a : b), opened: Math.max(a.opened || 0, b.opened || 0) }))
     .filter(f => !(deletedFiles[f.id] >= changed(f)))
     .map(f => (f.folder && !here.has(f.folder) && deletedFolders[f.folder] ? { ...f, folder: '' } : f));
+  const deletedHabits = latest(mine.deletedHabits || {}, theirs.deletedHabits || {});
+  const mergeHabit = (a, b) => {
+    const base = changed(a) > changed(b) ? a : b;
+    const logs = {}, logAt = {};
+    const days = new Set([...Object.keys(a.logs || {}), ...Object.keys(b.logs || {}), ...Object.keys(a.logAt || {}), ...Object.keys(b.logAt || {})]);
+    for (const d of days) {
+      const ta = a.logAt?.[d] || (d in (a.logs || {}) ? changed(a) : 0);
+      const tb = b.logAt?.[d] || (d in (b.logs || {}) ? changed(b) : 0);
+      const pickA = ta > tb;
+      const val = pickA ? a.logs?.[d] : b.logs?.[d];
+      const at = Math.max(ta, tb);
+      if (at) logAt[d] = at;
+      if (val) logs[d] = val;
+    }
+    return { ...base, logs, logAt, updated: Math.max(changed(a), changed(b)) };
+  };
+  const habits = join(list(mine.habits), list(theirs.habits), mergeHabit).filter(x => !(deletedHabits[x.id] >= changed(x)));
   // the bin lets go of what was put back, deleted for good, or has been there long enough
   const live = new Set([...notes, ...files].map(x => x.id)), cleared = latest(mine.cleared || {}, theirs.cleared || {});
   const bin = join(list(mine.bin), list(theirs.bin), (a, b) => (a.at > b.at ? a : b)).filter(b => !live.has(b.id) && !(cleared[b.id] >= b.at) && now - b.at < KEPT_DAYS * DAY);
   const ids = new Set([...notes, ...bin].map(n => n.id));
   const look = (mine.look?.updated || 0) > (theirs.look?.updated || 0) ? mine.look : theirs.look;
-  return { ...(look ? { look } : {}), ...(erased ? { erased } : {}), bin, cleared, notes, folders, files, deletedFiles, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
+  return { ...(look ? { look } : {}), ...(erased ? { erased } : {}), bin, cleared, notes, folders, files, habits, deletedFiles, deletedHabits, locked: theirs.locked.filter(id => ids.has(id)), deletedNotes, deletedFolders };
 }
 
 const tidy = v => (Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== '' && v[k] !== 0).map(k => [k, tidy(v[k])])) : v);
-const print = lib => JSON.stringify(tidy({ ...lib, notes: Object.fromEntries(lib.notes.map(n => [n.id, n])), folders: Object.fromEntries(lib.folders.map(f => [f.id, f])), files: Object.fromEntries(lib.files.map(f => [f.id, f])), bin: Object.fromEntries(list(lib.bin).map(b => [b.id, b])), locked: [...lib.locked].sort() }));
+const print = lib => JSON.stringify(tidy({ ...lib, notes: Object.fromEntries(lib.notes.map(n => [n.id, n])), folders: Object.fromEntries(lib.folders.map(f => [f.id, f])), files: Object.fromEntries(lib.files.map(f => [f.id, f])), habits: Object.fromEntries(list(lib.habits).map(x => [x.id, x])), bin: Object.fromEntries(list(lib.bin).map(b => [b.id, b])), locked: [...lib.locked].sort() }));
 /** Whether two copies hold the same notes, whatever their order. */
 export const same = (a, b) => print(a) === print(b);
 

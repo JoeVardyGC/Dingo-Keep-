@@ -20,6 +20,7 @@ const tell = what => hooks.forEach(f => f(what));
 export const note = id => S.lib.notes.find(n => n.id === id);
 export const folderOf = id => S.lib.folders.find(f => f.id === id);
 export const fileOf = id => S.lib.files.find(f => f.id === id);
+export const habit = id => (S.lib.habits || []).find(x => x.id === id);
 export const locked = n => S.lib.locked.includes(n.id);
 export const uid = () => crypto.randomUUID();
 /** Now, but always later than [t], so a change wins even when this computer's clock is behind. */
@@ -104,6 +105,32 @@ export function removeFolder(id) {
 export function tried(step) { if (note('start-list')?.items.some(i => i.id === step && !i.done)) tick('start-list', step); }
 export function tick(id, item) {
   patch(id, { items: note(id).items.map(i => (i.id === item ? { ...i, done: !i.done, completedAt: i.done ? undefined : Date.now() } : i)) });
+}
+export function addHabit(fields = {}) {
+  const now = Date.now();
+  const h = { id: uid(), title: '', kind: 'build', mode: 'tick', target: 1, unit: '', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: '', remindTime: '', logs: {}, logAt: {}, created: now, updated: now, ...fields };
+  set({ habits: [...(S.lib.habits || []), h] });
+  touched();
+  return h;
+}
+export function patchHabit(id, fields) {
+  set({ habits: (S.lib.habits || []).map(x => (x.id === id ? { ...x, ...fields, updated: after(x.updated || x.created) } : x)) });
+  touched();
+}
+export function removeHabit(id) {
+  const cur = habit(id);
+  if (!cur) return;
+  set({ habits: (S.lib.habits || []).filter(x => x.id !== id), deletedHabits: { ...(S.lib.deletedHabits || {}), [id]: after(cur.updated || cur.created) } });
+  touched();
+}
+export function logHabit(id, dayKey, value) {
+  const cur = habit(id);
+  if (!cur) return;
+  const t = after(Math.max(cur.updated || 0, cur.logAt?.[dayKey] || 0));
+  const logs = { ...(cur.logs || {}) }, logAt = { ...(cur.logAt || {}), [dayKey]: t };
+  if (value > 0) logs[dayKey] = value; else delete logs[dayKey];
+  set({ habits: (S.lib.habits || []).map(x => (x.id === id ? { ...x, logs, logAt, updated: t } : x)) });
+  touched();
 }
 
 // ---- the copy on this device, for the installed app ----------------------------------------------------

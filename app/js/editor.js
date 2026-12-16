@@ -1,6 +1,6 @@
 // A note, open: a page of its own with its tools in glass at the foot (ui/notes/NoteEditor.kt).
 import { add, locked, note, patch, S, tick, uid } from './store.js';
-import { $, back as backButton, candy, circle, dialog, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, saveAs, saveBlob, sheet, titleOf, toast } from './ui.js';
+import { $, back as backButton, candy, circle, dialog, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, pill, saveAs, saveBlob, sheet, titleOf, toast } from './ui.js';
 import { back, go } from './nav.js';
 import { addPhotos, dropNote, pickFolder } from './desk.js';
 import { bare, openIt } from './files.js';
@@ -111,7 +111,9 @@ export function noteScreen(id) {
   const onMeta = e => { if (!meta.isConnected) return removeEventListener('notemeta', onMeta); if (e.detail === id) drawMeta(); };
   addEventListener('notemeta', onMeta);
   const links = backlinksOf(id);
-  const root = page(top(id, more), title, when, meta, body.root, pics, links);
+  const sheetCard = h('div', { className: 'note-sheet glass' + (list ? ' list-sheet' : '') }, title, when, meta, body.root, pics, links);
+  const root = page(top(id, more), sheetCard);
+  if (body.quit) root.quit = body.quit;
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
@@ -246,7 +248,33 @@ function listBody(id, openData, writeFields) {
   let opened = false;
   const insert = at => { const i = { id: uid(), text: '', done: false }; set([...all().slice(0, at), i, ...all().slice(at)]); draw(i.id); };
   const done = i => h('small', { className: 'donetime' }, i.completedAt ? 'Completed ' + longDate(i.completedAt) : 'Completion time unavailable');
+  const two = n => String(n).padStart(2, '0');
+  const toInput = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const atHour = (days, hour) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d.getTime(); };
+  const formatDue = t => {
+    const now = Date.now(), diff = now - t;
+    if (diff > 0) {
+      const mins = Math.floor(diff / 60000), hrs = Math.floor(diff / 3600000);
+      if (mins < 60) return `Overdue · ${Math.max(1, mins)}m ago`;
+      if (hrs < 24) return `Overdue · ${hrs}h ago`;
+      return `Overdue · ${whenDue(t)}`;
+    }
+    return `Due · ${whenDue(t)}`;
+  };
+  const pickDue = item => {
+    const evening = atHour(0, 18), in2h = Date.now() + 2 * 3600_000;
+    const box = h('input', { type: 'datetime-local', ariaLabel: 'Deadline', value: toInput(item.due || (evening > Date.now() + 600_000 ? evening : atHour(1, 9))) });
+    const quick = (label, t) => h('button', { className: 'chip', type: 'button', onclick: () => { box.value = toInput(t); } }, label);
+    const saveDue = t => { set(all().map(x => (x.id === item.id ? { ...x, due: t || undefined } : x))); draw(); };
+    const d = sheet('Task deadline', item.text.trim() || 'Set when this task is due', [
+      h('div', { className: 'quick' }, quick('In 2 hours', in2h), evening > Date.now() + 600_000 && quick('Tonight 6 PM', evening), quick('Tomorrow 9 AM', atHour(1, 9)), quick('Next week', atHour(7, 9))),
+      h('div', { className: 'field' }, box),
+      h('div', { className: 'pair' },
+        pill('Save deadline', () => { const t = new Date(box.value).getTime(); if (!t) return toast('Choose a valid date and time.'); saveDue(t); d.close(); toast('Deadline saved'); }, { tint: candy.Sky }),
+        item.due && pill('Clear', () => { saveDue(0); d.close(); toast('Deadline cleared'); }))]);
+  };
   const row = (i, idx, total) => {
+    const isOverdue = !i.done && i.due > 0 && i.due < Date.now();
     const t = h('textarea', { rows: 1, value: i.text, ariaLabel: 'Item', data: { id: i.id },
       oninput: e => { e.target.value = e.target.value.replace(/\n/g, ' '); grow(e.target); set(all().map(x => (x.id === i.id ? { ...x, text: e.target.value } : x))); },
       onkeydown: e => {
@@ -260,14 +288,17 @@ function listBody(id, openData, writeFields) {
       set(all().map(x => (x.id === i.id ? { ...x, done: !x.done, completedAt: x.done ? undefined : Date.now() } : x)));
       draw();
     };
-    const li = h('li', { className: i.done ? 'done' : '', data: { itemId: i.id } },
-      h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: i.text || 'Item', onclick: toggleItem }, h('i', {}, icon('check', 16))),
-      t);
+    const dueChip = !i.done && i.due > 0 && h('button', { type: 'button', className: 'due-chip' + (isOverdue ? ' overdue' : ''), onclick: () => pickDue(i) }, icon('clock', 12), formatDue(i.due));
+    const main = h('div', { className: 'item-main' }, t, dueChip || (i.done && done(i)));
+    const dueBtn = !i.done && h('button', { type: 'button', className: 'due-btn' + (isOverdue ? ' overdue' : i.due > 0 ? ' set' : ''), ariaLabel: i.due > 0 ? 'Change deadline' : 'Set deadline', title: i.due > 0 ? 'Change deadline' : 'Set deadline', onclick: () => pickDue(i) }, icon('clock', 15));
+    const li = h('li', { className: (i.done ? 'done' : '') + (isOverdue ? ' overdue' : ''), data: { itemId: i.id } },
+      h('button', { className: 'tick', role: 'checkbox', ariaChecked: String(i.done), ariaLabel: (i.text || 'Item') + (isOverdue ? ' (Overdue)' : ''), onclick: toggleItem }, h('i', {}, icon('check', 16))),
+      main, dueBtn);
     if (total > 1) {
       const handle = h('button', { type: 'button', className: 'drag', ariaLabel: 'Drag to reorder', title: 'Drag to reorder', onpointerdown: p => startDrag(p, li, i.id) }, icon('grip-vertical', 16));
       li.append(handle);
     }
-    return [li, i.done && done(i)];
+    return li;
   };
   const startDrag = (p, li, itemId) => {
     if (p.button) return;
@@ -312,17 +343,23 @@ function listBody(id, openData, writeFields) {
     addEventListener('pointercancel', onUp);
   };
   const draw = focus => {
-    const items = all(), doneCount = items.filter(i => i.done).length;
+    const items = all(), now = Date.now(), doneCount = items.filter(i => i.done).length;
+    const overdueCount = items.filter(i => !i.done && i.due > 0 && i.due < now).length;
     const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0;
     const progress = items.length > 0 && h('div', { className: 'list-progress', role: 'status' },
       h('b', {}, doneCount === items.length ? `All ${items.length} done` : `${doneCount} of ${items.length} done`),
-      h('span', { className: 'list-track', ariaHidden: 'true' }, h('i', { style: `width:${pct}%` })));
+      h('span', { className: 'list-track', ariaHidden: 'true' }, h('i', { style: `width:${pct}%` })),
+      overdueCount > 0 && h('span', { className: 'overdue-pill' }, icon('clock', 12), `${overdueCount} overdue`));
     const old = [...((openData ? openData.archived : note(id).archived) || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     root.replaceChildren(...(progress ? [progress] : []), h('ul', { className: 'items' }, items.map((i, idx) => row(i, idx, items.length))), h('button', { className: 'additem', onclick: () => insert(all().length) }, icon('plus', 24), 'Add an item'),
       ...(old.length ? [h('button', { className: 'archive', ariaExpanded: String(opened), onclick: () => { opened = !opened; draw(); } }, h('span', {}, `Archived (${old.length})`), icon(opened ? 'chevron-up' : 'chevron-down', 22)), ...(opened ? old.map(i => h('div', { className: 'old' }, i.text, done(i))) : [])] : []));
     root.querySelectorAll('textarea').forEach(grow);
     if (focus) root.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };
+  const dueWatcher = setInterval(() => {
+    if (!root.isConnected) return clearInterval(dueWatcher);
+    if (all().some(i => !i.done && i.due > 0) && !root.contains(document.activeElement?.closest('textarea'))) draw();
+  }, 30_000);
   const clear = () => {
     const was = all(), prevArch = (openData ? openData.archived : note(id).archived) || [];
     if (!was.some(i => i.done)) return toast('Nothing is ticked yet.');
@@ -335,7 +372,7 @@ function listBody(id, openData, writeFields) {
     const text = joined('', t), last = all().at(-1);
     set(last && !last.text.trim() ? all().map(i => (i === last ? { ...i, text } : i)) : [...all(), { id: uid(), text, done: false }]); draw();
   };
-  return { root, add: () => insert(all().length), clear, say };
+  return { root, add: () => insert(all().length), clear, say, quit: () => clearInterval(dueWatcher) };
 }
 export function plain(n) {
   const body = n.kind === 'List' ? (n.items || []).filter(i => i.text.trim()).map(i => (i.done ? '☑ ' : '☐ ') + i.text).join('\n') : (n.body || '').replace(/\*\*/g, '');
