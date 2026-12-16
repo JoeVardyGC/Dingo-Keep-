@@ -4,7 +4,7 @@ import { Drive, MemoryDrive } from './drive.js';
 import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
 import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, tidyText, wipe } from './device.js';
 import { readMap } from './mind.js';
-import { helloSound, oldChime, spoken, starter } from './starter.js';
+import { helloSound, oldChime, spoken, starter, starterHabits } from './starter.js';
 import { isVaulted, lockVault } from './vault.js';
 
 export { installed, KEPT_DAYS };
@@ -318,6 +318,10 @@ export async function start(drive, who, demo = false) {
   set({ notes: [...cards.map(n => (held && n.id === 'start-list' ? { ...n, updated: after(held.updated), folder: held.folder, moved: held.moved } : n)), ...S.lib.notes.filter(n => n.id !== 'start-list' && !(n === old && n.updated <= n.created))],
     ...(old && old.updated <= old.created ? { deletedNotes: { ...S.lib.deletedNotes, 'start-note': after(old.updated) } } : {}) });
   if (guide) set({ files: [{ id: 'start-pdf', name: 'Welcome to Dingo.pdf', media: keepMedia(guide, 'pdf'), size: guide.size, starred: false, folder: '', created: now, updated: now, opened: now }, ...S.lib.files] });
+  if (bare && !(S.lib.habits || []).length) {
+    const seedHabits = starterHabits(false).filter(x => !(S.lib.deletedHabits || {})[x.id]);
+    if (seedHabits.length) set({ habits: seedHabits });
+  }
   touched(); tell('remote'); if (!held) tell('new');
 }
 /** A local, in-memory sandbox desk so visitors can explore Dingo before signing in. */
@@ -325,13 +329,21 @@ export async function tryDemo() {
   if (S.account) return;
   await start(new MemoryDrive(), 'Demo mode', true);
   if (!S.demo) return;
-  const now = Date.now(), base = { body: '', images: [], items: [], wave: [], duration: 0, pinned: false, folder: '', moved: 0 };
+  const now = Date.now(), d = new Date(now), two = n => String(n).padStart(2, '0');
+  const todayKey = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const base = { body: '', images: [], items: [], wave: [], duration: 0, pinned: false, folder: '', moved: 0 };
   const sampleMap = JSON.stringify({ v: 1, layout: 'both', root: { id: 'm0', t: 'Biology Exam', k: [{ id: 'm1', t: 'Cell structure', k: [{ id: 'm1a', t: 'Mitochondria' }, { id: 'm1b', t: 'Chloroplasts' }] }, { id: 'm2', t: 'Past papers' }, { id: 'm3', t: 'Flashcards' }] } });
+  const demoNotes = S.lib.notes.map(n => (n.id === 'start-list' ? {
+    ...n,
+    items: n.items.map((i, idx) => (idx === 0 ? { ...i, done: true, completedAt: now - 1800_000 } : idx === 1 ? { ...i, due: now + 3 * 3600_000 } : i)),
+  } : n));
   set({
+    habits: starterHabits(true),
     notes: [
-      { ...base, id: 'demo-note', kind: 'Text', title: 'Biology: the cell', body: '# Cell structure\n**Mitochondria** make ATP. Plant cells also have **chloroplasts** and a cell wall.\n\nRevise the diagram on page 48 before Thursday. See [[Study plan]] and [[Welcome to Dingo]].', created: now + 2, updated: now + 2, labels: ['Study'] },
+      { ...base, id: 'demo-note', kind: 'Text', title: 'Biology: the cell', body: '# Cell structure\n**Mitochondria** make ATP. Plant cells also have **chloroplasts** and a cell wall.\n\n1. Revise diagrams on page 48\n2. Practice past questions\n3. Review [[Study plan]] and [[Welcome to Dingo]]', created: now + 2, updated: now + 2, labels: ['Study'] },
       { ...base, id: 'demo-map', kind: 'Map', title: 'Study plan', map: sampleMap, created: now + 1, updated: now + 1, labels: ['Study'] },
-      ...S.lib.notes,
+      { ...base, id: 'demo-journal', kind: 'Text', title: d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), body: 'Great morning walk and 20 minutes of reading before work. Staying consistent this week feels effortless.', created: now + 3, updated: now + 3, labels: ['Journal'], journalDate: todayKey },
+      ...demoNotes,
     ],
   });
   touched(); tell('remote');

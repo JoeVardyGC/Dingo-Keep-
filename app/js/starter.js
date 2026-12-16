@@ -14,3 +14,26 @@ export function starter(keep, sound) {
     ...(sound ? [{ ...base, id: 'start-voice', kind: 'Voice', ...spoken(keep, sound), created: now - 1, updated: now - 1 }] : []),
   ];
 }
+const two = n => String(n).padStart(2, '0');
+const keyAgo = (now, days) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+/** Starter habits for a brand-new desk or guest demo (fixed ids so sync never duplicates them). */
+export function starterHabits(demo = false) {
+  const now = new Date(), t = now.getTime();
+  const makeLogs = pairs => {
+    const logs = {}, logAt = {};
+    for (const [ago, val] of pairs) { const k = keyAgo(now, ago); logs[k] = val; logAt[k] = t - ago * 3600_000; }
+    return { logs, logAt };
+  };
+  if (!demo) {
+    return [
+      { id: 'start-habit-read', title: 'Daily Reading', kind: 'build', mode: 'count', target: 20, unit: 'min', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: '', remindTime: '20:30', logs: {}, logAt: {}, created: t, updated: t },
+      { id: 'start-habit-water', title: 'Drink Water', kind: 'build', mode: 'count', target: 8, unit: 'glasses', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: '', remindTime: '', logs: {}, logAt: {}, created: t - 1, updated: t - 1 },
+    ];
+  }
+  return [
+    { id: 'demo-habit-walk', title: 'Morning Walk', kind: 'build', mode: 'tick', target: 1, unit: '', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: 'Morning Routine', remindTime: '07:30', ...makeLogs([[0, 1], [1, 1], [2, 1], [3, 1], [5, 1], [6, 1]]), created: t, updated: t },
+    { id: 'demo-habit-stretch', title: 'Stretch', kind: 'build', mode: 'tick', target: 1, unit: '', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: 'Morning Routine', remindTime: '', ...makeLogs([[1, 1], [2, 1], [3, 1], [5, 1]]), created: t - 1, updated: t - 1 },
+    { id: 'demo-habit-read', title: 'Daily Reading', kind: 'build', mode: 'count', target: 20, unit: 'min', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: '', remindTime: '20:30', ...makeLogs([[0, 20], [1, 20], [2, 20], [4, 20], [5, 20]]), created: t - 2, updated: t - 2 },
+    { id: 'demo-habit-water', title: 'Drink Water', kind: 'build', mode: 'count', target: 8, unit: 'glasses', repeat: 'daily', days: [0, 1, 2, 3, 4, 5, 6], chain: '', remindTime: '', ...makeLogs([[0, 6], [1, 8], [2, 8], [3, 8], [4, 8]]), created: t - 3, updated: t - 3 },
+  ];
+}
