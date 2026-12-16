@@ -60,14 +60,15 @@ export async function takeLook() {
 }
 const night = matchMedia('(prefers-color-scheme: dark)');
 export const isDark = () => (prefs.theme === 'system' ? night.matches : prefs.theme === 'dark');
-const BAR = { Liquid: '#d0e1fd', Opal: '#9fb4e6', Lagoon: '#82c4c8', Ember: '#e0a58e', Bloom: '#cfa3d6', Meadow: '#9dbf9f' };
+const BAR = { Liquid: '#d6e3fc', Opal: '#a9a4ea', Lagoon: '#5fb0cb', Ember: '#ee9a86', Bloom: '#d79ad4', Meadow: '#84b78c' };
+const BAR_DARK = { Liquid: '#060714', Opal: '#0e0b22', Lagoon: '#06141f', Ember: '#1a0a12', Bloom: '#170a1e', Meadow: '#07150f' };
 let pictureUrl = '';
 export function applyLook() {
   const root = document.documentElement, g = PRESETS[prefs.glass] || PRESETS.Crystal;
   root.dataset.theme = isDark() ? 'dark' : 'light';
   root.dataset.wallpaper = prefs.wallpaper; root.toggleAttribute('data-solid', prefs.solid || prefs.clean); root.toggleAttribute('data-clean', prefs.clean); root.toggleAttribute('data-labels', prefs.labels); root.toggleAttribute('data-system-font', prefs.systemFont);
   root.style.setProperty('--gblur', g.blur); root.style.setProperty('--gtint', g.tint); root.style.setProperty('--gsat', g.sat);
-  const bar = isDark() ? '#0a0b1e' : BAR[prefs.wallpaper] || '#a8bee3';
+  const bar = isDark() ? (BAR_DARK[prefs.wallpaper] || '#0a0b1e') : (BAR[prefs.wallpaper] || '#a8bfe3');
   $('meta[name=theme-color]').content = bar; root.style.setProperty('--bar', bar);
   if (prefs.picture && prefs.wallpaper === 'Custom' && pictureUrl !== prefs.picture.length) {
     const bytes = Uint8Array.from(atob(prefs.picture), c => c.charCodeAt(0));

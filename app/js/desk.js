@@ -410,9 +410,9 @@ export function drawDock() {
   const plus = box.querySelector('.plus') || h('button', { className: 'plus', ariaLabel: 'Create', onclick: () => setFan(!fan) }, icon('plus', 28));
   plus.ariaExpanded = String(fan);
   if (!plus.isConnected) box.replaceChildren(lens(h('div', { className: 'dock glass' }, plus, prefs.shortcut !== 'None' && h('button', { className: 'mic', ariaLabel: side[0], title: side[0], onclick: side[2] }, icon(side[1], 24)))));
-  box.querySelectorAll('.fan,.scrim').forEach(x => { if (fan) x.remove(); else { x.classList.add('out'); setTimeout(() => x.remove(), 220); } });
-  if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan' + (acts.length <= 5 ? ' few' : ''), role: 'menu' }, acts.map(([label, name, colour, act], i) =>
-    h('button', { role: 'menuitem', style: `animation-delay:${(acts.length - 1 - i) * 20}ms`, onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 24)), label))));
+  box.querySelectorAll('.fan,.scrim').forEach(x => { if (fan) x.remove(); else { x.classList.add('out'); setTimeout(() => x.remove(), 120); } });
+  if (fan) box.prepend(h('div', { className: 'scrim', onclick: shut }), h('div', { className: 'fan' + (acts.length <= 5 ? ' few' : ''), role: 'menu' }, acts.map(([label, name, colour, act]) =>
+    h('button', { role: 'menuitem', onclick: () => { shut(); act(); } }, h('i', { style: `background:${colour}` }, icon(name, 24)), label))));
 }
 /** The dock afresh, when what it holds was changed in Settings. */
 export function newDock() { const b = $('#dock'); if (!recording()) b.replaceChildren(); drawDock(); }

@@ -5,8 +5,8 @@
  "description": "Notes, lists, voice memos, photos and mind maps, kept in your own Google Drive.",
  "start_url": "./",
  "scope": "./",
- "display": "fullscreen",
- "display_override": ["fullscreen", "standalone"],
+ "display": "standalone",
+ "display_override": ["window-controls-overlay", "standalone"],
  "background_color": "#9fb4e6",
  "theme_color": "#9fb4e6",
  "categories": [
