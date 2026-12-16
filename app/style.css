@@ -552,3 +552,33 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
 .sheet > .grip, .sheet > h2, .sheet > .sub { flex: none; }
 .sheet > .sheetbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Habits on phones */
+.hb-body { grid-template-columns: minmax(0, 1fr); } /* a long row of habit chips scrolls; it never widens the cards past the screen */
+.hb-body > * { min-width: 0; }
+.hb-ring-svg { max-width: 100%; height: auto; }
+.sheet:has(.hb-form) { margin: auto; max-height: min(86dvh, calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); } /* the habit editor sits in the middle of the screen */
+.hb-form .quick { padding: 0 2px; } .hb-form .quick .chip { height: 34px; padding: 0 14px; font-size: 13.5px; }
+@media (max-width: 440px) {
+  .hb-bento { grid-template-columns: 108px minmax(0, 1fr); gap: 10px; }
+  .hb-ring-card { padding: 12px 10px; }
+  .hb-mom-card { padding: 14px 12px; }
+  .hb-mom-body { gap: 10px; }
+  .hb-px-grid { gap: 4px; max-width: none; }
+  .hb-px-grid .hb-px { border-radius: 4px; }
+  .hb-mom-num b { font-size: 24px; line-height: 26px; }
+  .hb-actions { gap: 8px; }
+  .hb-act { flex-direction: column; gap: 4px; min-height: 60px; padding: 8px 4px; border-radius: 18px; font-size: 12.5px; line-height: 15px; text-align: center; }
+  .hb-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .hb-pills .chip { padding: 0 4px; font-size: 12.5px; }
+  .hb-card { padding: 14px; border-radius: 24px; }
+  .hb-bars { gap: 6px; }
+  .hb-cal-grid { gap: 4px; }
+  .hb-cal-day { border-radius: 10px; font-size: 12px; }
+  .hb-yp-wrap { gap: 3px; }
+  .hb-year-big b { font-size: 28px; line-height: 30px; }
+}
+@media (max-width: 340px) {
+  .hb-bento { grid-template-columns: 1fr; }
+  .hb-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

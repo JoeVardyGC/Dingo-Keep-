@@ -98,7 +98,7 @@ function ringSvg(done, total, size = 76, stroke = 7) {
 }
 
 const heatClass = (pct, isFuture) => {
-  if (isFuture || pct < 0) return 'none';
+  if (isFuture || pct < 0) return 'blank'; // not 'none': that class is the app's big empty-state box
   if (pct === 0) return 'miss';
   if (pct < 0.45) return 'l1';
   if (pct < 0.8) return 'l2';
