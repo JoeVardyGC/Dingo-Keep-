@@ -45,16 +45,34 @@ export function todayScreen() {
   const onFont = () => fitAll();
   addEventListener('fonts', onFont);
   requestAnimationFrame(fitAll);
-  const quickBar = h('div', { className: 'today-quick' },
-    h('button', { type: 'button', className: 'glass pill', onclick: () => go({ page: 'habits' }) }, icon('circle-dot', 18), 'Habits'),
-    h('button', { type: 'button', className: 'glass pill', onclick: () => import('./habits.js').then(m => m.openDailyJournal(now)) }, icon('scroll-text', 18), 'Daily journal'));
+  const two = n => String(n).padStart(2, '0'), todayKey = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const habitList = S.lib.habits || [];
+  const dueOn = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const doneOn = (hb, k) => Number(hb.logs?.[k] || 0) >= (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
+  const hDue = habitList.filter(x => dueOn(x, now)), hDone = hDue.filter(x => doneOn(x, todayKey)).length;
+  const todayDow = now.getDay();
+  const hDots = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayDow + i), k = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, future = i > todayDow;
+    const dd = future ? [] : habitList.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
+    return h('i', { className: 'hb-px ' + (future || !dd.length || dn === 0 ? 'empty' : dn < dd.length ? 'l2' : 'l4') + (i === todayDow ? ' now' : '') });
+  });
+  const habitsTodayCard = h('button', { className: 'today t-habits', onclick: () => go({ page: 'habits' }) },
+    h('span', { className: 'tc-label' }, icon('circle-dot', 14), 'Habits'),
+    h('b', { className: 'tc-big' }, hDue.length ? `${hDone}/${hDue.length}` : '0'),
+    h('small', { className: 'tc-sub' }, !hDue.length ? 'Tap to start a habit' : hDone === hDue.length ? 'All done today' : `${hDue.length - hDone} left today`),
+    h('div', { className: 'tc-dots', ariaHidden: 'true' }, hDots));
+  const todayJournal = S.lib.notes.find(n => !n.filed && n.kind === 'Text' && n.journalDate === todayKey);
+  const journalSnippet = (todayJournal?.body || '').replace(/^# .*$/gm, '').replace(/\*\*/g, '').trim();
+  const journalTodayCard = h('button', { className: 'today t-journal', onclick: () => import('./habits.js').then(m => m.openDailyJournal(now)) },
+    h('div', { className: 'tc-row' }, h('span', { className: 'tc-label' }, icon('scroll-text', 14), 'Daily journal'), h('small', { className: 'tc-date' }, dateText)),
+    h('p', { className: 'tc-body' }, journalSnippet && !/^How did today go\?$/i.test(journalSnippet) ? journalSnippet : 'Write or dictate how today went…'));
   const page = h('div', { className: 'page mock dayview' }, h('header', { className: 'top' }, h('button', { className: 'mark', ariaLabel: 'Back to your desk', onclick: back }), dotsButton), h('div', { className: 'canvas' },
     set(prefs.name || 'Your name', 178, 15, { tag: 'button', className: 'who', css: `font-weight:300;text-transform:uppercase;letter-spacing:.01em;${prefs.name ? '' : 'opacity:.85;'}`, onclick: nameMe }),
     h('div', { className: 'hello' }, fade(55, (c, css) => set(hello, 264, 73, { tag: c === 'sharp' ? 'h1' : 'div', line: 90, className: c, css: css + 'font-weight:500;padding:0 ' + u(20) + ';', ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today thought', onclick: () => go({ page: 'thoughts' }) }, set('Thought of the day', 42, 13.4, { x: 17, css: 'font-weight:500;color:#3B6593;' }), set(shortDate(now), 66, 10, { x: 17, css: 'color:#6c6562;' }),
       fade(62, (c, css) => set(`${quote} ${more}`.replace(/\*\*/g, ''), 112, 11.1, { x: 17, right: 14, line: 16 * FIT, className: c + ' clamp5', css, ariaHidden: c === 'soft' ? 'true' : null }))),
     h('button', { className: 'today latest', onclick: pic ? () => go({ note: pic.n.id }) : toDesk('Images') }, pic ? photo(pic.name) : icon('images', 56), set('Highlights', 37, 13.4, { x: 25, css: 'font-weight:500;' }), set(shortDate(pic?.n.updated || now), 61, 10.6, { x: 25, css: 'font-weight:500;' })),
-    dateCard), quickBar);
+    dateCard, habitsTodayCard, journalTodayCard));
   page.quit = () => { ro.disconnect(); removeEventListener('fonts', onFont); };
   return page;
 }

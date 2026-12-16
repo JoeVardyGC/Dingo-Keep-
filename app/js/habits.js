@@ -100,7 +100,7 @@ function ringSvg(done, total, size = 76, stroke = 7) {
   const s = el('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, class: 'hb-ring-svg', 'aria-hidden': 'true' });
   s.append(
     el('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: 'currentColor', 'stroke-width': stroke, opacity: '.14' }),
-    el('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: '#00a896', 'stroke-width': stroke, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c * (1 - pct), transform: `rotate(-90 ${size / 2} ${size / 2})` }),
+    el('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: '#4cd964', 'stroke-width': stroke, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c * (1 - pct), transform: `rotate(-90 ${size / 2} ${size / 2})` }),
   );
   return s;
 }
@@ -118,6 +118,9 @@ const ordinal = n => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
+
+let wantCreate = false;
+export function askNewHabit() { wantCreate = true; }
 
 export function habitsScreen() {
   const root = h('div', { className: 'page desktop habits' });
@@ -219,7 +222,7 @@ export function habitsScreen() {
           h('label', {}, 'Time of day (optional)'),
           h('div', { className: 'field' }, timeInput)),
         h('div', { className: 'pair' },
-          pill(isEdit ? 'Save changes' : 'Save habit', save, { tint: candy.Mint }),
+          pill(isEdit ? 'Save changes' : 'Save habit', save, { tint: candy.Lime }),
           isEdit && pill('Delete', drop, { tint: candy.Tomato }))),
     ]);
     setTimeout(() => titleInput.focus(), 60);
@@ -329,7 +332,7 @@ export function habitsScreen() {
           h('h3', {}, 'Build momentum every day'),
           h('p', {}, 'Track daily habits, chains, and streaks privately in your own Google Drive — right alongside your notes and Journal.'),
           h('div', { className: 'pair' },
-            pill('Create first habit', () => openEditor(null), { tint: candy.Mint, name: 'plus' }),
+            pill('Create first habit', () => openEditor(null), { tint: candy.Lime, name: 'plus' }),
             pill('Load 4 starter habits', quickAddStarters)))
         : due.length === 0
           ? h('div', { className: 'hb-empty glass' }, h('h3', {}, 'Rest day'), h('p', {}, 'No habits are scheduled for this day.'))
@@ -428,5 +431,6 @@ export function habitsScreen() {
   };
   root.refresh = draw;
   draw();
+  if (wantCreate) { wantCreate = false; setTimeout(() => { if (root.isConnected) openEditor(null); }, 40); }
   return root;
 }

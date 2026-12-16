@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' blob: https://www.googleapis.com https://accounts.google.com/gsi/; worker-src 'self'; font-src 'self' data:; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' blob: https://www.googleapis.com https://accounts.google.com/gsi/ https://cloudflareinsights.com; worker-src 'self'; font-src 'self' data:; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Dingo</title>
 <meta name="theme-color" content="#9fb4e6">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,4 +13,5 @@
 <svg width="0" height="0" aria-hidden="true" class="away"><defs id="lenses"></defs></svg>
 <noscript>Turn on JavaScript to open your notes.</noscript>
 <script type="module" src="js/app.js"></script>
+<!-- Cloudflare Web Analytics --><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "0d6168364b794a15859143bb1d053552"}'></script><!-- End Cloudflare Web Analytics -->
 </body></html>

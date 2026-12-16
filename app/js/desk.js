@@ -136,20 +136,24 @@ const binCard = () => h('article', { className: 'card folder collection bincard 
 function thoughtOfDay() { const [quote, more] = thoughtFor(); return h('article', { className: 'card note t-paper daily' }, h('h3', {}, 'Thought of the day'), h('p', {}, `“${quote}”`), h('p', { className: 'under' }, more.replaceAll('**', '')), h('time', {}, shortDate(Date.now()))); }
 /** Compact Habits summary card on the Desk when the user has active habits. */
 function habitCard() {
-  const list = S.lib.habits || [], now = new Date(), dow = now.getDay(), two = n => String(n).padStart(2, '0');
+  const list = S.lib.habits || [], now = new Date(), todayDow = now.getDay(), two = n => String(n).padStart(2, '0'), dows = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const keyOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
   const dueOn = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
   const doneOn = (hb, k) => Number(hb.logs?.[k] || 0) >= (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
   const key = keyOf(now), due = list.filter(x => dueOn(x, now)), done = due.filter(x => doneOn(x, key)).length;
   const dots7 = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 6), k = keyOf(d), dd = list.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
-    const cls = !dd.length ? 'none' : dn === 0 ? 'miss' : dn < dd.length ? 'l2' : 'l4';
-    return h('i', { className: 'hb-px ' + cls + (i === 6 ? ' now' : '') });
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayDow + i), k = keyOf(d), future = i > todayDow;
+    const dd = future ? [] : list.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
+    const cls = future || !dd.length || dn === 0 ? 'empty' : dn < dd.length ? 'l2' : 'l4';
+    return h('div', { className: 'habitcard-day' + (i === todayDow ? ' now' : '') },
+      h('i', { className: 'hb-px ' + cls + (i === todayDow ? ' now' : '') }),
+      h('span', {}, dows[i]));
   });
-  return h('article', { className: 'card habitcard t-sage' },
-    h('small', {}, icon('circle-dot', 14), 'Habits'),
-    h('h3', {}, `${done}/${due.length}`),
-    h('p', {}, done === due.length && due.length ? 'All done today' : `${due.length - done} left today`),
+  return h('article', { className: 'card habitcard t-paper' },
+    h('div', { className: 'habitcard-top' },
+      h('small', {}, icon('circle-dot', 14), 'Habits'),
+      h('span', { className: 'habitcard-pill' + (done === due.length && due.length ? ' done' : '') }, done === due.length && due.length ? 'Done' : `${due.length - done} left`)),
+    h('div', { className: 'habitcard-num' }, h('h3', {}, `${done}/${due.length}`), h('p', {}, done === due.length && due.length ? 'All done today' : 'today’s progress')),
     h('div', { className: 'habitcard-dots', ariaHidden: 'true' }, dots7));
 }
 const TEXTURE = [0.94, 1, 0.9, 1, 0.96, 1, 0.92];
@@ -393,7 +397,7 @@ export function drawState() {
 // ---- the dock --------------------------------------------------------------------------------------
 let fan = false;
 export const CREATE = () => [
-  ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
+  ['New note', 'square-pen', candy.Sky, () => newNote('Text')], ['To-do list', 'list-checks', candy.Mint, () => newNote('List')], ['New habit', 'circle-dot', '#4cd964', () => import('./habits.js').then(m => { m.askNewHabit(); go({ page: 'habits' }); })], ['Mind map', 'list-tree', candy.Grape, () => newNote('Map')],
   ['Photo note', 'camera', candy.Bubblegum, photoNote], ['New folder', 'folder-plus', candy.Lime, () => nameFolder()],
   ['New scan', 'file-scan', candy.Tomato, () => go({ tool: { name: 'scan' } })], ['QR scanner', 'qr-code', candy.Sky, () => go({ tool: { name: 'qr' } })], ['Open file', 'folder-open', candy.Grape, openFile], ['Combine PDFs', 'combine', candy.Mint, () => go({ tool: { name: 'combine', ids: [] } })], ['Photos to PDF', 'images', candy.Tangerine, () => import('./tools.js').then(m => m.photosToPdf())],
 ];

@@ -87,7 +87,7 @@ export function noteScreen(id) {
     [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
     vaulted && ['Lock note now', 'lock', () => { lockNote(id); back(); toast('Note locked'); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
-    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id), !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
+    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id).filter(x => x[0] !== 'Labels'), !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
   const pics = h('div', { className: 'pics' }), drawPics = () => {
     pics.replaceChildren(...(note(id)?.images || []).map(name => h('figure', {}, h('button', { className: 'open', ariaLabel: 'Edit picture', onclick: () => go({ photo: name }) }, photo(name, 'Picture in this note')),
       h('button', { className: 'off', ariaLabel: 'Remove picture', onclick: () => { patch(id, { images: note(id).images.filter(x => x !== name) }); drawPics(); } }, icon('x', 15)))));
@@ -114,7 +114,7 @@ export function noteScreen(id) {
   const sheetCard = h('div', { className: 'note-sheet glass' + (list ? ' list-sheet' : '') }, title, when, meta, body.root, pics, links);
   const root = page(top(id, more), sheetCard);
   if (body.quit) root.quit = body.quit;
-  root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
+  root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('tag', 'Labels', () => labelNote(id)), tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
 function vaultGate(id) {
@@ -210,7 +210,45 @@ function textBody(id, openData, writeFields) {
     const a = area.selectionStart, s = area.value, i = a ? s.lastIndexOf('\n', a - 1) + 1 : 0, on = s.startsWith('# ', i), p = Math.max(i, a + (on ? -2 : 2));
     put(s.slice(0, i) + (on ? s.slice(i + 2) : '# ' + s.slice(i)), p, p);
   };
-  area.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); bold(); } });
+  const toRoman = n => {
+    let x = n, out = '';
+    for (const [v, s] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']]) while (x >= v) { out += s; x -= v; }
+    return out;
+  };
+  const fromRoman = str => {
+    const vals = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }, s = str.toLowerCase();
+    let total = 0;
+    for (let i = 0; i < s.length; i++) { const cur = vals[s[i]], nxt = vals[s[i + 1]] || 0; if (!cur) return 0; total += cur < nxt ? -cur : cur; }
+    return toRoman(total) === s ? total : 0;
+  };
+  area.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); bold(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && area.selectionStart === area.selectionEnd) {
+      const a = area.selectionStart, s = area.value, lineStart = a ? s.lastIndexOf('\n', a - 1) + 1 : 0;
+      const before = s.slice(lineStart, a);
+      const num = before.match(/^(\s*)(\d+)\.\s(.*)$/);
+      const rom = !num && before.match(/^(\s*)([ivxlcdm]+|[IVXLCDM]+)\.\s(.*)$/);
+      const romVal = rom && fromRoman(rom[2]);
+      const alpha = !num && !romVal && before.match(/^(\s*)([a-yA-Y])\.\s(.*)$/);
+      const bul = !num && !romVal && !alpha && before.match(/^(\s*)([-•*])\s(.*)$/);
+      const hit = num || (romVal ? rom : null) || alpha || bul;
+      if (hit) {
+        e.preventDefault();
+        const [, indent, token, rest] = hit;
+        if (!rest.trim()) {
+          put(s.slice(0, lineStart) + s.slice(a), lineStart, lineStart);
+        } else {
+          let nextTok;
+          if (num) nextTok = `${Number(token) + 1}. `;
+          else if (romVal) { const r = toRoman(romVal + 1); nextTok = `${token === token.toUpperCase() ? r.toUpperCase() : r}. `; }
+          else if (alpha) nextTok = `${String.fromCharCode(token.charCodeAt(0) + 1)}. `;
+          else nextTok = `${token} `;
+          const next = `\n${indent}${nextTok}`;
+          put(s.slice(0, a) + next + s.slice(a), a + next.length, a + next.length);
+        }
+      }
+    }
+  });
   const say = t => {
     const away = area.hidden, a = away ? area.value.length : area.selectionStart, b = away ? a : area.selectionEnd, s = area.value, add = joined(s.slice(0, a), t), value = s.slice(0, a) + add + s.slice(b);
     if (!away) return put(value, a + add.length);
