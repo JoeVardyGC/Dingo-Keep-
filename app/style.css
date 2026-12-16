@@ -373,10 +373,10 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .lockcard { display: grid; justify-items: center; gap: 12px; width: min(360px, calc(100vw - 48px)); padding: 28px 24px 20px; border-radius: 34px; color: var(--ink); background: color-mix(in srgb, var(--panel) 62%, transparent); } .lockcard h2 { font: 700 25px/31px var(--ui); letter-spacing: -.4px; overflow-wrap: anywhere; max-width: 100%; } .lockcard p { color: var(--soft); line-height: 21px; }
 .keyhole { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); box-shadow: inset 0 0 0 1px var(--rim); } .lockcard .pill { width: 100%; height: 52px; border-radius: 26px; margin-top: 6px; --on: #1c2433; --deep: 100%; } .lockcard .textbutton { min-height: 44px; padding: 0 16px; color: var(--soft); }
 .locked:focus { outline: 0; }
-/* ---- installed on a phone: the strips the phone paints above and below the app run into the wallpaper.
-   Where the app may draw behind them (a safe area is given), there is nothing to hide. ---- */
+/* ---- installed on a phone: let the wallpaper run edge-to-edge wherever the OS allows safe-area drawing,
+   and softly feather into --bar only when the OS paints an opaque system bar (safe-area inset = 0px). ---- */
 @media (display-mode: standalone) and (pointer: coarse) {
   body::before, body::after { content: ""; position: fixed; inset-inline: 0; z-index: 7; pointer-events: none; }
-  body::before { top: 0; height: max(0px, 20px - 100 * env(safe-area-inset-top, 0px)); background: linear-gradient(var(--bar, transparent), transparent); }
-  :root:not([data-theme=dark]) body::after { bottom: 0; height: max(0px, 64px - 100 * env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgb(159 180 230 / .5) 55%, #9fb4e6); } /* the manifest theme_color */
+  body::before { top: 0; height: max(0px, 18px - 100 * env(safe-area-inset-top, 0px)); background: linear-gradient(color-mix(in srgb, var(--bar, transparent) 65%, transparent), transparent); }
+  body::after { bottom: 0; height: max(0px, 28px - 100 * env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, color-mix(in srgb, var(--bar, transparent) 55%, transparent)); }
 }
