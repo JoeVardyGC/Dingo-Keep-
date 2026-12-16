@@ -1,5 +1,6 @@
 // The desk: header, shelves, cards and the dock (ui/home/*.kt).
-import { add, addFolder, changeFolder, folderOf, keepMedia, locked, mend, move, note, patch, removeFolder, removeNote, S, STATUS, tick, url, whyNot } from './store.js';
+import { add, addFolder, changeFolder, folderOf, installed, keepMedia, locked, mend, move, note, patch, removeFolder, removeNote, S, signIn, STATUS, tick, url, whyNot } from './store.js';
+import { canInstall, install } from './install.js';
 import { $, askText, candy, circle, clock, count, dialog, faceOf, glyph, h, icon, isDark, lens, menu, menuOpen, photo, pickFiles, pill, prefs, saveAs, setPref, sheet, shortDate, shrink, titleOf, toast, words } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
 import { mapPicture, readMap } from './mind.js';
@@ -276,8 +277,7 @@ function shuffle(keys) {
   }
 }
 let width = innerWidth;
-const fadeChips = el => { if (!el) return; el.classList.toggle('fade-l', el.scrollLeft > 4); el.classList.toggle('fade-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
-addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; layCards(); fadeChips($('#chips')); } });
+addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; layCards(); } });
 
 // ---- the screen ------------------------------------------------------------------------------------
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
@@ -309,14 +309,22 @@ export function deskScreen() {
   const syncDot = lens(h('button', { id: 'syncdot', className: 'glass circle syncdot', style: 'width:44px;height:44px', ariaLabel: 'Saved to Google Drive. Sync now', title: 'Saved to Google Drive', onclick: () => { if (S.status === 'saved' && S.drive) toast('Checking Google Drive…'); mend(); } }, icon('cloud', 19), h('i', { className: 'dot', ariaHidden: 'true' })));
   const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 44, 20);
   const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
-  const chipNav = !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves', onscroll: e => fadeChips(e.currentTarget) }, chips());
+  const chipNav = !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves' }, chips());
   const screen = h('div', { className: 'page desktop' },
-    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 44, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), h('button', { id: 'state', className: 'glass', hidden: true, onclick: mend }), syncDot, searchBtn, more),
+    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 44, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), lens(h('button', { id: 'state', className: 'glass', hidden: true, onclick: () => (S.demo ? signIn() : mend()) })), syncDot, searchBtn, more),
     h('h1', { className: `title ${f || !SHELVES[shelf] ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : headOf(shelf)),
     chipNav,
+    !f && !S.demo && !installed && canInstall() && !sessionStorage.getItem('dingo.tabhint') && tabHint(),
     h('div', { id: 'cards', className: 'cards' }));
-  if (chipNav) requestAnimationFrame(() => fadeChips(chipNav));
   return screen;
+}
+function tabHint() {
+  const bar = h('div', { className: 'tabhint glass', role: 'note' },
+    icon('smartphone', 17),
+    h('span', {}, 'In a browser tab, Dingo needs a connection to save. Install it for full offline access.'),
+    h('button', { className: 'tabhint-go', onclick: install }, 'Install'),
+    h('button', { className: 'tabhint-x', ariaLabel: 'Dismiss offline hint', onclick: () => { try { sessionStorage.setItem('dingo.tabhint', '1'); } catch {} bar.remove(); } }, icon('x', 16)));
+  return bar;
 }
 const chipsNow = () => [nav.shelf, ...prefs.shelvesOff, ...allLabels()].join('\n');
 /** The shelves, with the labels in use right after the first so a phone shows them too. */
@@ -331,7 +339,7 @@ let drawnChips = '';
 export function drawCards(rise) {
   const box = $('#cards');
   if (!box) return;
-  if ($('#chips') && drawnChips !== chipsNow()) { $('#chips').replaceChildren(...chips()); requestAnimationFrame(() => fadeChips($('#chips'))); }
+  if ($('#chips') && drawnChips !== chipsNow()) $('#chips').replaceChildren(...chips());
   if (nav.folder && !folderOf(nav.folder)) return back();
   if (nav.folder) $('#deskname').textContent = folderOf(nav.folder).name;
   const list = inOrder(items()), focus = document.activeElement?.closest?.('.card')?.dataset.key;
@@ -347,16 +355,21 @@ function nothing() {
   const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf] || NOLABEL;
   return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));
 }
-/** A word at the top when something needs doing, and a calm sync dot otherwise. */
+/** A word at the top when something needs doing (or in Demo mode), and a calm sync dot otherwise. */
 export function drawState() {
-  const b = $('#state'), dot = $('#syncdot'), warn = ['failed', 'signin', 'newer', 'offline'].includes(S.status);
-  if (b) { b.hidden = !warn; b.textContent = STATUS[S.status]; }
+  const b = $('#state'), dot = $('#syncdot'), warn = S.demo || ['failed', 'signin', 'newer', 'offline'].includes(S.status);
+  if (b) {
+    b.hidden = !warn;
+    b.classList.toggle('demo', !!S.demo);
+    b.textContent = S.demo ? 'Demo · Sign in to save' : STATUS[S.status];
+  }
   if (dot) {
     dot.hidden = warn;
     const busy = S.status === 'saving' || S.status === 'loading';
     dot.classList.toggle('busy', busy);
-    dot.title = STATUS[S.status] || STATUS.saved;
-    dot.ariaLabel = busy ? STATUS[S.status] : `${STATUS.saved}. Sync now`;
+    const savedTip = installed ? STATUS.saved : `${STATUS.saved} · Install for offline mode`;
+    dot.title = busy ? STATUS[S.status] : savedTip;
+    dot.ariaLabel = busy ? STATUS[S.status] : `${savedTip}. Sync now`;
   }
 }
 

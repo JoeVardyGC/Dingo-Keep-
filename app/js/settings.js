@@ -1,5 +1,5 @@
 // Settings (ui/desk/SettingsScreen.kt): everything the phone app offers that a web page can do.
-import { eraseAll, keepMedia, S, signIn, signOut, STATUS, sync, unsaved } from './store.js';
+import { eraseAll, installed, keepMedia, S, signIn, signOut, STATUS, sync, unsaved } from './store.js';
 import { askText, back as backButton, candy, count, dialog, h, icon, menu, pickFiles, prefs, presets, saveBlob, setPref, sheet, shrink, toast } from './ui.js';
 import { back, go, nav } from './nav.js';
 import { canInstall, install } from './install.js';
@@ -66,7 +66,7 @@ export function settingsScreen() {
     try { const { zip, missing } = await library(t => { line.textContent = t; }); saveBlob(zip, `Dingo library ${new Date().toISOString().slice(0, 10)}.zip`); toast(missing ? `Saved to Downloads. ${count(missing, 'file', 'files')} couldn’t be fetched.` : 'Saved to Downloads'); } catch { toast('The library couldn’t be exported. Try again.'); }
     d.close();
   };
-  const leave = () => dialog({ title: 'Sign out of Google?', name: 'cloud', danger: true, yes: 'Sign out', body: unsaved() ? 'Your latest changes haven’t reached Google Drive. Signing out now loses them.' : 'Everything stays in your Google Drive. Sign in again to open it.', go: signOut });
+  const leave = () => S.demo ? signOut() : dialog({ title: 'Sign out of Google?', name: 'cloud', danger: true, yes: 'Sign out', body: unsaved() ? 'Your latest changes haven’t reached Google Drive. Signing out now loses them.' : 'Everything stays in your Google Drive. Sign in again to open it.', go: signOut });
   const erase = () => {
     if (!S.drive) return toast('Connect and sync first, then delete everything.');
     const word = h('input', { placeholder: 'DELETE', ariaLabel: 'Type DELETE to confirm', autocomplete: 'off' });
@@ -96,10 +96,15 @@ export function settingsScreen() {
         row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' })]]],
     reading: ['Reading and forms', 'file-text', candy.Tomato, 'PDFs, read aloud, words for forms', () => [['Reading', row('headphones', candy.Sky, 'Read aloud language', voiceLang, { value: prefs.voiceLang ? langName(prefs.voiceLang) : 'Automatic' }), choose('Reading speed', [[0.75, 'Slow'], [1, 'Normal'], [1.25, 'Fast'], [1.6, 'Faster']], 'voiceRate'),
         flip('moon', candy.Grape, 'Always open PDFs in night mode', 'night', 'Dark pages, light words'), flip('sun', candy.Tangerine, 'Keep the screen on', 'awake', 'While a file is open'), flip('search', candy.Mint, 'Show the number of search results', 'findCount', 'Such as 3 of 12, when you find in a PDF'), flip('scan-text', candy.Grape, 'Read the words in new scans', 'readScans', 'So you can search them. English, on this device. About 7 MB is downloaded the first time'), row('layout-grid', candy.Sky, 'Keyboard shortcuts', shortcuts)], ['Forms', flip('pen-line', candy.Mint, 'Offer words you used before', 'suggest', 'When adding text in Fill & Sign. Kept on this device only'), knownWords().length > 0 && row('brush-cleaning', candy.Tomato, 'Clear suggestions', () => { forgetWords(); draw(); toast('Suggestions cleared'); })]]],
-    data: ['Google Drive and your data', 'cloud', candy.Mint, 'Sync, export, recycle bin, sign out', () => [['Google Drive', h('div', { className: 'row' }, h('i', { style: `--c:${candy.Sky}` }, icon('cloud', 19)), h('span', {}, 'Signed in as'), h('em', {}, S.account)),
+    data: ['Google Drive and your data', 'cloud', candy.Mint, 'Sync, export, recycle bin, sign out', () => S.demo
+      ? [['Demo mode', row('cloud', candy.Sky, 'Sign in with Google', signIn, { sub: 'Save your notes and files privately in your own Google Drive' }),
+          h('p', {}, 'You’re exploring Dingo locally in this tab. Nothing in demo mode is saved after you close it. Sign in with Google whenever you’re ready for your own desk.'),
+          row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in this session' })],
+        ['Leaving', row('x', candy.Tomato, 'Leave demo', leave)]]
+      : [['Google Drive', h('div', { className: 'row' }, h('i', { style: `--c:${candy.Sky}` }, icon('cloud', 19)), h('span', {}, 'Signed in as'), h('em', {}, S.account)),
         S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn) : row('cloud-upload', candy.Mint, 'Sync now', () => sync(), { value: S.status === 'saved' ? 'Saved' : STATUS[S.status] }),
-        h('p', {}, 'Notes, lists, voice memos, mind maps, files, folders and their pictures are kept in a hidden folder of your Google Drive that only Dingo can read.'),
-        row('file-archive', candy.Tangerine, 'Export library', exporting, { sub: 'Your notes, pictures, recordings and files as a ZIP. Locked notes are left out.' }), row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in the last 30 days' }), ], ['Leaving', row('x', candy.Tomato, 'Sign out', leave), row('trash-2', candy.Tomato, 'Delete everything', erase, { sub: 'From your Google Drive and all your devices' })]]],
+        h('p', {}, 'Notes, lists, voice memos, mind maps, files, folders and their pictures are kept in a hidden folder of your Google Drive that only Dingo can read.' + (installed ? '' : ' In a browser tab, Dingo needs a connection to save — install it on this device for full offline access.')),
+        row('file-archive', candy.Tangerine, 'Export library', exporting, { sub: 'Your notes, pictures, recordings and files as a ZIP. Locked notes are left out.' }), row('trash-2', candy.Grape, 'Recycle bin', () => go({ page: 'bin', settings: false }), { value: S.lib.bin.length ? String(S.lib.bin.length) : '', sub: 'What you deleted in the last 30 days' })], ['Leaving', row('x', candy.Tomato, 'Sign out', leave), row('trash-2', candy.Tomato, 'Delete everything', erase, { sub: 'From your Google Drive and all your devices' })]]],
     about: ['About Dingo', 'info', candy.Sky, 'What’s new, help, credits, privacy', () => [['', row('sparkles', candy.Sky, 'What’s new', () => sheet('What’s new', `Dingo ${VERSION}`, NEWS.map(n => h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('check', 18)), h('span', {}, n))))), canInstall() && row('smartphone', candy.Sky, 'Install Dingo on this device', install), row('smartphone', candy.Grape, 'Show the welcome again', () => welcome()),
         link('message-square', candy.Tomato, 'Report a problem or ask for a feature', REPO + '/issues'), link('code-xml', candy.Grape, 'Source code', REPO), link('scroll-text', candy.Mint, 'Credits and licences', 'licences.html'), link('lock', candy.Sky, 'Privacy policy', '../privacy.html')]]],
   };
@@ -108,7 +113,7 @@ export function settingsScreen() {
     const at = root.scrollTop, section = ([title, ...kids]) => [title ? h('h2', {}, title) : h('div', { className: 'gap' }), h('section', { className: 'panel' }, ...kids)];
     root.replaceChildren(h('div', { className: 'sheetof' }, h('header', { className: 'top' }, backButton(back)), h('h1', { className: 'title' + (page ? ' inner' : '') }, page ? page[0] : 'Settings'),
       ...(page ? page[4]().flatMap(section) : [
-        ...section(['', S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn, { sub: S.account }) : h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('cloud', 19)), h('span', {}, S.account, h('small', {}, STATUS[S.status])))]),
+        ...section(['', S.demo ? row('cloud', candy.Sky, 'Demo mode · Sign in with Google', signIn, { sub: 'Nothing is saved in demo mode' }) : S.status === 'signin' ? row('cloud', candy.Tomato, STATUS.signin, signIn, { sub: S.account }) : h('div', { className: 'row' }, h('i', { style: `--c:${candy.Mint}` }, icon('cloud', 19)), h('span', {}, S.account, h('small', {}, STATUS[S.status])))]),
         ...section(['', Object.entries(PAGES).map(([k, [name, sign, colour, sub]]) => row(sign, colour, name, () => go({ settings: k }), { sub }))]),
         canInstall() && h('div', { className: 'gap' }), canInstall() && h('section', { className: 'panel' }, row('smartphone', candy.Sky, 'Install Dingo on this device', install))])));
     root.scrollTop = at;

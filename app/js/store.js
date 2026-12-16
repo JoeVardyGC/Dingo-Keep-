@@ -1,6 +1,6 @@
 // The notes on this device, every change made to them, and their round trips to Drive.
 import { CLIENT_ID, SCOPE } from './config.js';
-import { Drive } from './drive.js';
+import { Drive, MemoryDrive } from './drive.js';
 import { emptyLibrary, encode, KEPT_DAYS, LIBRARY, MEDIA, mediaNames, merge, syncOnce } from './sync.js';
 import { dropMedia, freshMedia, installed, keepCopy, keepPass, mediaHeld, putMedia, readCopy, readMedia, readPass, tidyText, wipe } from './device.js';
 import { readMap } from './mind.js';
@@ -108,10 +108,10 @@ export function tick(id, item) {
 // ---- the copy on this device, for the installed app ----------------------------------------------------
 let kept = true, saver = 0, closing = false;
 const fresh = new Set(), tooBig = new Set();
-function hold() { if (!installed || closing || !S.account) return; kept = false; clearTimeout(saver); saver = setTimeout(persist, 250); }
+function hold() { if (!installed || closing || !S.account || S.demo) return; kept = false; clearTimeout(saver); saver = setTimeout(persist, 250); }
 async function persist() {
   clearTimeout(saver);
-  if (!installed || closing || kept || !S.account) return;
+  if (!installed || closing || kept || !S.account || S.demo) return;
   const { lib } = S;
   try { await keepCopy(S.account, lib, unsaved()); if (S.lib === lib) kept = true; } catch (e) { console.warn('Copy:', e?.message); }
 }
@@ -246,9 +246,15 @@ export function signIn(quiet) {
       try {
         const user = await next.user();
         // a different account must never receive this one's notes
-        if (S.account && S.account !== user.emailAddress) return say(`Sign in as ${S.account} to save these notes.`);
+        if (S.account && !S.demo && S.account !== user.emailAddress) return say(`Sign in as ${S.account} to save these notes.`);
         try { localStorage.setItem(ACCOUNT, user.emailAddress); } catch { /* they choose the account again next time */ }
         gaveUp = false;
+        if (S.demo) {
+          clearTimeout(timer);
+          S.lib = emptyLibrary(); S.dirty = false; S.sending = false;
+          media.clear(); urls.forEach(p => p.then(URL.revokeObjectURL).catch(() => {})); urls.clear();
+          S.account = null; S.demo = false;
+        }
         if (installed && !closing) keepPass({ account: user.emailAddress, token: r.access_token, until: Date.now() + (Number(r.expires_in) || 0) * 1000 - 60_000 }).catch(() => {});
         await start(next, user.emailAddress);
       } catch { if (!quietly) say('Couldn’t reach Google Drive. Try again.'); }
@@ -285,6 +291,22 @@ export async function start(drive, who, demo = false) {
     ...(old && old.updated <= old.created ? { deletedNotes: { ...S.lib.deletedNotes, 'start-note': after(old.updated) } } : {}) });
   if (guide) set({ files: [{ id: 'start-pdf', name: 'Welcome to Dingo.pdf', media: keepMedia(guide, 'pdf'), size: guide.size, starred: false, folder: '', created: now, updated: now, opened: now }, ...S.lib.files] });
   touched(); tell('remote'); if (!held) tell('new');
+}
+/** A local, in-memory sandbox desk so visitors can explore Dingo before signing in. */
+export async function tryDemo() {
+  if (S.account) return;
+  await start(new MemoryDrive(), 'Demo mode', true);
+  if (!S.demo) return;
+  const now = Date.now(), base = { body: '', images: [], items: [], wave: [], duration: 0, pinned: false, folder: '', moved: 0 };
+  const sampleMap = JSON.stringify({ v: 1, layout: 'both', root: { id: 'm0', t: 'Biology Exam', k: [{ id: 'm1', t: 'Cell structure', k: [{ id: 'm1a', t: 'Mitochondria' }, { id: 'm1b', t: 'Chloroplasts' }] }, { id: 'm2', t: 'Past papers' }, { id: 'm3', t: 'Flashcards' }] } });
+  set({
+    notes: [
+      { ...base, id: 'demo-note', kind: 'Text', title: 'Biology: the cell', body: '# Cell structure\n**Mitochondria** make ATP. Plant cells also have **chloroplasts** and a cell wall.\n\nRevise the diagram on page 48 before Thursday.', created: now + 2, updated: now + 2, labels: ['Study'] },
+      { ...base, id: 'demo-map', kind: 'Map', title: 'Study plan', map: sampleMap, created: now + 1, updated: now + 1, labels: ['Study'] },
+      ...S.lib.notes,
+    ],
+  });
+  touched(); tell('remote');
 }
 /** Everything the app keeps in this person's Drive goes; then they're signed out. */
 export async function eraseAll() {

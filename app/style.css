@@ -80,13 +80,15 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 .title.notes { font: 600 44px/50px Fraunces, serif; font-variation-settings: 'SOFT' 50; letter-spacing: -.8px; } .title.todo { font: 800 44px/50px Doto, monospace; font-variation-settings: 'ROND' 60; letter-spacing: 0; }
 .title.images { font: italic 400 44px/50px Jakarta, sans-serif; letter-spacing: -1.4px; } .title.audio { font: 400 44px/50px Bricolage, sans-serif; font-variation-settings: 'wdth' 100; }
 #state { height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 500; font-size: 13px; } #state + .circle { margin-left: 0; }
+#state.demo { font-weight: 600; }
+.tabhint { display: flex; align-items: center; gap: 10px; max-width: 680px; margin: 4px auto 14px; padding: 10px 12px 10px 16px; border-radius: 22px; font-size: 13.5px; line-height: 18px; color: var(--ink); }
+.tabhint span { flex: 1; min-width: 0; }
+.tabhint-go { flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: #fff; color: #172033; font-weight: 600; font-size: 13px; }
+.tabhint-x { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; opacity: .75; } .tabhint-x:hover { opacity: 1; background: var(--line); }
 .syncdot { position: relative; }
 .syncdot .dot { position: absolute; right: 9px; bottom: 9px; width: 8px; height: 8px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 2px var(--desk); }
 .syncdot.busy .dot { background: #0a84ff; animation: live 1s ease-in-out infinite alternate; }
 .chips { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 14px calc(0px - var(--side, 16px)) 8px; padding: 4px var(--side, 20px) 12px; }
-.chips.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
-.chips.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px); mask-image: linear-gradient(to right, transparent, #000 36px); }
-.chips.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .chip { flex: none; height: 46px; padding: 0 22px; border-radius: 23px; font-size: 16px; transition: scale .4s var(--spring), background .26s; } .chip.on { background: var(--pick, rgb(238 242 126 / .94)); color: #1c2433; }
 #find { display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 23px; padding: 0 16px; margin: 4px 4px 0; max-width: 520px; } #find input { flex: 1; min-width: 0; font-size: 16px; }
 .cards { display: flex; gap: 12px; align-items: flex-start; } .col { flex: 1 1 0; min-width: 0; display: grid; gap: 12px; }

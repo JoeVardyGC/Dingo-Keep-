@@ -1,6 +1,6 @@
 // The shell: which screen shows, and what is drawn again when something changes.
 import { CLIENT_ID } from './config.js';
-import { fileOf, folderOf, installed, isEmpty, locked, note, openCopy, remembered, removeNote, S, signIn, speakThrough, start, tried, watch } from './store.js';
+import { fileOf, folderOf, installed, isEmpty, locked, note, openCopy, remembered, removeNote, S, signIn, speakThrough, start, tried, tryDemo, watch } from './store.js';
 import { $, applyLook, setPref, takeLook, h, menuOpen, prefs, toast } from './ui.js';
 import { back, go, nav, onMove, swap } from './nav.js';
 import { deskScreen, drawCards, drawDock, drawState, fanOpen, newDock, newNote, openSearch, setFan } from './desk.js';
@@ -84,7 +84,7 @@ async function settle() {
   const saved = S.status === 'saved', p = saved && picked();
   if (p) { chosen = Object.keys(p); setPref(p); }
   // only once their own look has come from Drive: it may know their name already
-  if (saved) helloSoon();
+  if (saved && !S.demo) helloSoon();
 }
 let waiting = 0;
 function helloSoon() { clearTimeout(waiting); if (!prefs.greeted) waiting = setTimeout(() => { if (!S.account) return; firstHello(); if (!prefs.greeted && !document.querySelector('.box input[autocomplete=given-name]')) helloSoon(); }, 1200); }
@@ -126,7 +126,7 @@ addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 't
 document.body.classList.add('welcoming');
 const hello = () => $('#app').replaceChildren(h('div', { className: 'page welcome' }, h('div', {}, h('img', { className: 'emblem', src: 'icon.svg', alt: '' }), h('h1', {}, remembered() ? 'Welcome back to Dingo' : 'Sign in to Dingo'),
   h('p', {}, 'Notes, lists, voice memos, photos and PDFs in one beautiful place, kept in your own Google Drive.'),
-  h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google'), canInstall() && h('button', { className: 'pill glass', onclick: install }, 'Install Dingo')),
+  h('div', { className: 'pair' }, h('button', { className: 'pill google', onclick: signIn }, h('img', { src: 'assets/img/google.svg', alt: '', width: 20, height: 20 }), remembered() ? 'Continue with Google' : 'Sign in with Google'), h('button', { className: 'pill glass', onclick: tryDemo }, 'Try without signing in'), canInstall() && h('button', { className: 'pill glass', onclick: install }, 'Install Dingo')),
   h('p', { className: 'small' }, 'The app can only open its own folder in your Drive. ', h('a', { href: '../privacy.html' }, 'Privacy policy')))));
 addEventListener('installable', () => { if (!S.account && document.querySelector('.welcome')) hello(); else if (nav.settings) layers.settings?.refresh(); });
 swap({ page: 'desk', folder: '', note: null, map: null, photo: null, file: null, tool: null, settings: false, depth: 0 });
@@ -134,6 +134,10 @@ swap({ page: 'desk', folder: '', note: null, map: null, photo: null, file: null,
 document.fonts.load('500 15px Outfit').then(() => dispatchEvent(new Event('fonts')));
 const loadGoogle = () => { if (CLIENT_ID && !window.google?.accounts) document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true })); };
 loadGoogle(); addEventListener('online', loadGoogle);
-// the installed app goes straight to its own copy of the notes
-if (!(installed && remembered() && await openCopy()) && !S.account) { hello(); if (!welcomed()) welcome(true); }
+// the installed app goes straight to its own copy of the notes; ?demo=1 opens the local sandbox directly
+const wantsDemo = new URLSearchParams(location.search).get('demo') === '1';
+if (wantsDemo && !S.account) {
+  history.replaceState(null, '', location.pathname + location.hash);
+  tryDemo();
+} else if (!(installed && remembered() && await openCopy()) && !S.account) { hello(); if (!welcomed()) welcome(true); }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');
