@@ -47,7 +47,8 @@ export function todayScreen() {
   requestAnimationFrame(fitAll);
   const two = n => String(n).padStart(2, '0'), todayKey = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
   const habitList = S.lib.habits || [];
-  const dueOn = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const sched = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const dueOn = (hb, d) => sched(hb, d) && Number(hb.logs?.[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`]) !== -1;
   const doneOn = (hb, k) => Number(hb.logs?.[k] || 0) >= (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
   const hDue = habitList.filter(x => dueOn(x, now)), hDone = hDue.filter(x => doneOn(x, todayKey)).length;
   const todayDow = now.getDay();

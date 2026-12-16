@@ -8,7 +8,9 @@ export function scheduledOn(hb, date) {
   if (hb.repeat === 'custom' && Array.isArray(hb.days) && hb.days.length) return hb.days.includes(dow);
   return true;
 }
-export const valueOn = (hb, key) => Number(hb.logs?.[key] || 0);
+export const valueOn = (hb, key) => Math.max(0, Number(hb.logs?.[key] || 0));
+export const SKIP = -1;
+export const isSkippedOn = (hb, key) => Number(hb.logs?.[key]) === SKIP;
 export const targetOf = hb => (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
 export const isDoneOn = (hb, key) => valueOn(hb, key) >= targetOf(hb);
 
@@ -19,7 +21,7 @@ export function habitsDue(habits, now = new Date(), rung = {}) {
   const key = dayKey(now), mins = now.getHours() * 60 + now.getMinutes();
   return (habits || []).filter(hb => {
     const m = /^(\d{1,2}):(\d{2})/.exec(hb.remindTime || '');
-    if (!m || rung[hb.id] === key || !scheduledOn(hb, now) || isDoneOn(hb, key)) return false;
+    if (!m || rung[hb.id] === key || !scheduledOn(hb, now) || isDoneOn(hb, key) || isSkippedOn(hb, key)) return false;
     const late = mins - (Number(m[1]) * 60 + Number(m[2]));
     return late >= 0 && late <= LATE;
   });

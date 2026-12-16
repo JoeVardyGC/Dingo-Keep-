@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayKey, habitCalendarFile, habitCalendarLink, habitEvent, habitsDue } from '../app/js/remind.js';
+import { dayKey, habitCalendarFile, habitCalendarLink, habitEvent, habitsDue, isDoneOn, isSkippedOn, valueOn } from '../app/js/remind.js';
 
 const at = (h, m, day = 16) => new Date(2026, 11, day, h, m); // Wednesday 16 Dec 2026
 const reading = { id: 'r', title: 'Reading', remindTime: '21:00', repeat: 'custom', days: [1, 2, 4, 5, 6], logs: {} };
@@ -34,4 +34,16 @@ test('a habit becomes a repeating calendar event on its own days', () => {
   assert.match(ics, /DTSTART:20261216T210000\r\n/);
   assert.ok(ics.includes('SUMMARY:Course\\; FES\\, AU\r\n'));
   assert.match(ics, /BEGIN:VALARM/);
+});
+
+test('a skipped day reads as skipped, not done, and never rings', () => {
+  const now = new Date(2026, 11, 16, 9, 5), key = dayKey(now);
+  const hb = { id: 'r', title: 'Read', mode: 'tick', repeat: 'daily', remindTime: '09:00', logs: { [key]: -1 } };
+  assert.equal(isSkippedOn(hb, key), true);
+  assert.equal(valueOn(hb, key), 0);
+  assert.equal(isDoneOn(hb, key), false);
+  assert.deepEqual(habitsDue([hb], now), []);
+  const open = { ...hb, id: 's', logs: {} };
+  assert.equal(isSkippedOn(open, key), false);
+  assert.equal(habitsDue([open], now).length, 1);
 });

@@ -128,7 +128,7 @@ export function logHabit(id, dayKey, value) {
   if (!cur) return;
   const t = after(Math.max(cur.updated || 0, cur.logAt?.[dayKey] || 0));
   const logs = { ...(cur.logs || {}) }, logAt = { ...(cur.logAt || {}), [dayKey]: t };
-  if (value > 0) logs[dayKey] = value; else delete logs[dayKey];
+  if (value > 0 || value === -1) logs[dayKey] = value; else delete logs[dayKey];
   set({ habits: (S.lib.habits || []).map(x => (x.id === id ? { ...x, logs, logAt, updated: t } : x)) });
   touched();
 }

@@ -582,3 +582,18 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
   .hb-bento { grid-template-columns: 1fr; }
   .hb-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Skip a day */
+.hb-check { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.hb-check.skip { border-style: dashed; border-color: var(--soft); color: var(--soft); background: transparent; }
+.hb-row.skipped .hb-row-txt { opacity: .55; }
+.hb-skip-group { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hb-skip-note { font-size: 12.5px; color: var(--soft); }
+
+/* Swipe between days */
+.habits { touch-action: pan-y; }
+@keyframes hb-in-back { from { opacity: 0; translate: -28px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes hb-in-fwd { from { opacity: 0; translate: 28px 0; } to { opacity: 1; translate: 0 0; } }
+.hb-list.slide-back, .hb-daynav.slide-back h2 { animation: hb-in-back .26s var(--spring, ease-out); }
+.hb-list.slide-fwd, .hb-daynav.slide-fwd h2 { animation: hb-in-fwd .26s var(--spring, ease-out); }
+@media (prefers-reduced-motion: reduce) { .hb-list[class*=slide-], .hb-daynav[class*=slide-] h2 { animation: none; } }

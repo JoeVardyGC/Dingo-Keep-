@@ -3,9 +3,9 @@ import { add, addHabit, habit, logHabit, patchHabit, removeHabit, S } from './st
 import { back as backButton, candy, circle, dialog, h, icon, pill, prefs, saveBlob, sheet, toast } from './ui.js';
 import { back, go } from './nav.js';
 import { askToNotify } from './keep.js';
-import { dayKey, habitCalendarFile, habitCalendarLink, isDoneOn, scheduledOn, targetOf, valueOn } from './remind.js';
+import { dayKey, habitCalendarFile, habitCalendarLink, isDoneOn, isSkippedOn, scheduledOn, SKIP, targetOf, valueOn } from './remind.js';
 
-export { dayKey, isDoneOn, scheduledOn, targetOf, valueOn };
+export { dayKey, isDoneOn, isSkippedOn, scheduledOn, targetOf, valueOn };
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -28,7 +28,7 @@ const subtitleOf = hb => {
 };
 
 function dayRate(habits, date) {
-  const key = dayKey(date), due = habits.filter(x => scheduledOn(x, date));
+  const key = dayKey(date), due = habits.filter(x => scheduledOn(x, date) && !isSkippedOn(x, key));
   if (!due.length) return { done: 0, total: 0, pct: -1 };
   const done = due.filter(x => isDoneOn(x, key)).length;
   return { done, total: due.length, pct: done / due.length };
@@ -72,6 +72,7 @@ export function openDailyJournal(date = new Date()) {
   const due = (S.lib.habits || []).filter(x => scheduledOn(x, date));
   const lines = due.length
     ? ['', '# Today’s Habits', ...due.map(x => {
+      if (isSkippedOn(x, key)) return `– ${x.title} (skipped)`;
       const v = valueOn(x, key), t = targetOf(x), ok = v >= t;
       return `${ok ? '✓' : '○'} ${x.title}${x.mode === 'count' ? ` (${v} of ${t}${x.unit ? ' ' + x.unit : ''})` : ''}`;
     })]
@@ -118,7 +119,7 @@ export function habitsScreen() {
   const root = h('div', { className: 'page desktop habits' });
   let tab = 'today', offset = 0, filterId = 'all', monthDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
-  const openEditor = existing => {
+  const openEditor = (existing, dayKeyShown) => {
     const isEdit = !!existing;
     const state = {
       title: existing?.title || '',
@@ -223,6 +224,12 @@ export function habitsScreen() {
           h('label', {}, 'Time of day (optional)'),
           h('div', { className: 'field' }, timeInput),
           calendarRows),
+        isEdit && dayKeyShown && h('div', { className: 'hb-group hb-skip-group' },
+          h('label', {}, 'Rest or sick day'),
+          isSkippedOn(existing, dayKeyShown)
+            ? pill(`Undo skip for ${dayLabel(dayKeyShown)}`, () => { d.close(); setSkip(existing, dayKeyShown, false); }, { name: 'rotate-ccw' })
+            : pill(`Skip ${dayLabel(dayKeyShown)}`, () => { d.close(); setSkip(existing, dayKeyShown, true); }, { name: 'minus' }),
+          h('small', { className: 'hb-skip-note' }, 'A skipped day doesn’t count against your streak.')),
         h('div', { className: 'pair' },
           pill(isEdit ? 'Save changes' : 'Save habit', save, { tint: candy.Lime }),
           isEdit && pill('Delete', drop, { tint: candy.Tomato }))),
@@ -242,6 +249,22 @@ export function habitsScreen() {
     draw();
   };
 
+  const dayLabel = key => {
+    const t = dayKey(new Date()), y = dayKey(addDays(new Date(), -1));
+    if (key === t) return 'today';
+    if (key === y) return 'yesterday';
+    const [yy, mm, dd] = key.split('-').map(Number);
+    return new Date(yy, mm - 1, dd).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  };
+
+  const setSkip = (hb, key, on) => {
+    const before = hb.logs?.[key];
+    logHabit(hb.id, key, on ? SKIP : 0);
+    draw();
+    toast(on ? `Skipped “${hb.title}” for ${dayLabel(key)}. Your streak is safe.` : `“${hb.title}” is back on for ${dayLabel(key)}`,
+      'Undo', () => { logHabit(hb.id, key, Number(before) || 0); draw(); });
+  };
+
   const toggleHabit = (hb, key) => {
     const cur = valueOn(hb, key), target = targetOf(hb);
     if (hb.mode === 'count') {
@@ -254,9 +277,29 @@ export function habitsScreen() {
     draw();
   };
 
+  // Press and hold a habit's check button to skip it for that day.
+  const holdToSkip = (btn, hb, key) => {
+    let timer = 0, held = false, x0 = 0, y0 = 0;
+    const stop = () => { clearTimeout(timer); timer = 0; };
+    btn.addEventListener('pointerdown', e => {
+      held = false; x0 = e.clientX; y0 = e.clientY; stop();
+      timer = setTimeout(() => { held = true; timer = 0; navigator.vibrate?.(15); setSkip(hb, key, true); }, 550);
+    });
+    btn.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+    for (const t of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(t, stop);
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('click', e => { if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  };
+
   const habitRow = (hb, key) => {
-    const val = valueOn(hb, key), target = targetOf(hb), done = val >= target;
-    const action = hb.mode === 'count'
+    const val = valueOn(hb, key), target = targetOf(hb), done = val >= target, skipped = isSkippedOn(hb, key);
+    const action = skipped
+      ? h('button', {
+        type: 'button', className: 'hb-check skip',
+        ariaLabel: `${hb.title}: skipped. Tap to undo the skip`,
+        onclick: e => { e.stopPropagation(); setSkip(hb, key, false); },
+      }, icon('minus', 18))
+      : hb.mode === 'count'
       ? h('button', {
         type: 'button', className: 'hb-check count' + (done ? ' on' : ''),
         ariaLabel: `${hb.title}: ${val} of ${target}. Tap to log`,
@@ -267,17 +310,19 @@ export function habitsScreen() {
         role: 'checkbox', ariaChecked: String(done), ariaLabel: hb.title,
         onclick: e => { e.stopPropagation(); toggleHabit(hb, key); },
       }, icon('check', 18));
-    return h('div', { className: 'hb-row' + (done ? ' done' : ''), role: 'button', tabIndex: 0, onclick: () => openEditor(hb), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEditor(hb); } } },
+    if (!skipped) holdToSkip(action, hb, key);
+    return h('div', { className: 'hb-row' + (done ? ' done' : '') + (skipped ? ' skipped' : ''), role: 'button', tabIndex: 0, onclick: () => openEditor(hb, key), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEditor(hb, key); } } },
       h('div', { className: 'hb-row-txt' },
         h('b', {}, hb.title),
-        h('small', {}, subtitleOf(hb), hb.remindTime && ` · ${hb.remindTime}`)),
+        h('small', {}, skipped ? 'Skipped · streak kept' : subtitleOf(hb), !skipped && hb.remindTime && ` · ${hb.remindTime}`)),
       action);
   };
 
   const todayView = (list, today) => {
     const viewDate = addDays(today, offset), key = dayKey(viewDate);
     const due = list.filter(x => scheduledOn(x, viewDate));
-    const doneNow = due.filter(x => isDoneOn(x, key)).length;
+    const counted = due.filter(x => !isSkippedOn(x, key));
+    const doneNow = counted.filter(x => isDoneOn(x, key)).length;
     const { current, best } = streaks(list, today);
 
     // 14-day momentum grid
@@ -301,11 +346,11 @@ export function habitsScreen() {
 
     const groups = [];
     for (const [name, items] of chains) {
-      const cDone = items.filter(x => isDoneOn(x, key)).length;
+      const live = items.filter(x => !isSkippedOn(x, key)), cDone = live.filter(x => isDoneOn(x, key)).length;
       groups.push(h('section', { className: 'hb-chain glass' },
         h('header', { className: 'hb-chain-head' },
           h('span', {}, icon('layers', 15), h('b', {}, name)),
-          h('small', {}, `${cDone}/${items.length}`)),
+          h('small', {}, `${cDone}/${live.length}`)),
         h('div', { className: 'hb-chain-list' }, items.map(x => habitRow(x, key)))));
     }
     for (const hb of solo) groups.push(h('div', { className: 'hb-solo glass' }, habitRow(hb, key)));
@@ -313,7 +358,7 @@ export function habitsScreen() {
     return h('div', { className: 'hb-body' },
       h('div', { className: 'hb-bento' },
         h('div', { className: 'hb-card hb-ring-card glass' },
-          h('div', { className: 'hb-ring-wrap' }, ringSvg(doneNow, due.length, 82, 8), h('b', {}, `${doneNow}/${due.length}`)),
+          h('div', { className: 'hb-ring-wrap' }, ringSvg(doneNow, counted.length, 82, 8), h('b', {}, `${doneNow}/${counted.length}`)),
           h('small', {}, offset === 0 ? 'Today' : dateTitle)),
         h('button', { type: 'button', className: 'hb-card hb-mom-card glass', onclick: () => { tab = 'progress'; draw(); } },
           h('div', { className: 'hb-mom-head' }, h('span', {}, 'MOMENTUM'), icon('chevron-right', 15)),
@@ -324,10 +369,10 @@ export function habitsScreen() {
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => openDailyJournal(viewDate) }, icon('scroll-text', 18), h('span', {}, 'Journal')),
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => { tab = 'progress'; draw(); } }, icon('sparkles', 18), h('span', {}, current ? `${current} day streak` : `${best || 0} best`)),
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => openEditor(null) }, icon('plus', 18), h('span', {}, 'New habit'))),
-      h('div', { className: 'hb-daynav' },
-        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Previous day', onclick: () => { offset--; draw(); } }, icon('chevron-left', 18)),
+      h('div', { className: 'hb-daynav' + (slide ? ' slide-' + slide : '') },
+        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Previous day', onclick: () => { offset--; slide = 'back'; draw(); slide = ''; } }, icon('chevron-left', 18)),
         h('h2', {}, dateTitle),
-        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Next day', disabled: offset >= 0, onclick: () => { if (offset < 0) { offset++; draw(); } } }, icon('chevron-right', 18))),
+        h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Next day', disabled: offset >= 0, onclick: () => { if (offset < 0) { offset++; slide = 'fwd'; draw(); slide = ''; } } }, icon('chevron-right', 18))),
       list.length === 0
         ? h('div', { className: 'hb-empty glass' },
           icon('circle-dot', 36),
@@ -338,7 +383,7 @@ export function habitsScreen() {
             pill('Load 4 starter habits', quickAddStarters)))
         : due.length === 0
           ? h('div', { className: 'hb-empty glass' }, h('h3', {}, 'Rest day'), h('p', {}, 'No habits are scheduled for this day.'))
-          : h('div', { className: 'hb-list' }, groups));
+          : h('div', { className: 'hb-list' + (slide ? ' slide-' + slide : '') }, groups));
   };
 
   const progressView = (list, today) => {
@@ -431,6 +476,25 @@ export function habitsScreen() {
       tabs,
       tab === 'today' ? todayView(list, today) : progressView(list, today));
   };
+  // Swipe left or right on the Today tab to move between days.
+  let slide = '', sx = 0, sy = 0, swiping = false;
+  root.addEventListener('touchstart', e => {
+    swiping = false;
+    if (tab !== 'today' || e.touches.length !== 1) return;
+    if (e.target.closest('input, textarea, select, .hb-px-grid, .tabs, dialog')) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiping = true;
+  }, { passive: true });
+  root.addEventListener('touchend', e => {
+    if (!swiping) return;
+    swiping = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx > 0) { offset--; slide = 'back'; }
+    else if (offset < 0) { offset++; slide = 'fwd'; }
+    else return;
+    draw(); slide = '';
+  }, { passive: true });
+
   root.refresh = draw;
   draw();
   if (wantCreate) { wantCreate = false; setTimeout(() => { if (root.isConnected) openEditor(null); }, 40); }

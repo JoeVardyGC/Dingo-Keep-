@@ -168,7 +168,8 @@ function thoughtOfDay() { const [quote, more] = thoughtFor(); return h('article'
 function habitCard() {
   const list = S.lib.habits || [], now = new Date(), todayDow = now.getDay(), two = n => String(n).padStart(2, '0'), dows = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const keyOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  const dueOn = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const sched = (hb, d) => (hb.repeat === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : hb.repeat === 'weekends' ? d.getDay() === 0 || d.getDay() === 6 : hb.repeat === 'custom' && hb.days?.length ? hb.days.includes(d.getDay()) : true);
+  const dueOn = (hb, d) => sched(hb, d) && Number(hb.logs?.[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`]) !== -1;
   const doneOn = (hb, k) => Number(hb.logs?.[k] || 0) >= (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
   const key = keyOf(now), due = list.filter(x => dueOn(x, now)), done = due.filter(x => doneOn(x, key)).length;
   const dots7 = Array.from({ length: 7 }, (_, i) => {
