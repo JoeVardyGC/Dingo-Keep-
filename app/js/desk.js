@@ -175,7 +175,7 @@ function habitCard() {
   const dots7 = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayDow + i), k = keyOf(d), future = i > todayDow;
     const dd = future ? [] : list.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
-    const cls = future || !dd.length || dn === 0 ? 'empty' : dn < dd.length ? 'l2' : 'l4';
+    const cls = future || !dd.length || dn === 0 ? 'blank' : dn < dd.length ? 'l2' : 'l4';
     return h('div', { className: 'habitcard-day' + (i === todayDow ? ' now' : '') },
       h('i', { className: 'hb-px ' + cls + (i === todayDow ? ' now' : '') }),
       h('span', {}, dows[i]));

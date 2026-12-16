@@ -55,7 +55,7 @@ export function todayScreen() {
   const hDots = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayDow + i), k = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, future = i > todayDow;
     const dd = future ? [] : habitList.filter(x => dueOn(x, d)), dn = dd.filter(x => doneOn(x, k)).length;
-    return h('i', { className: 'hb-px ' + (future || !dd.length || dn === 0 ? 'empty' : dn < dd.length ? 'l2' : 'l4') + (i === todayDow ? ' now' : '') });
+    return h('i', { className: 'hb-px ' + (future || !dd.length || dn === 0 ? 'blank' : dn < dd.length ? 'l2' : 'l4') + (i === todayDow ? ' now' : '') });
   });
   const habitsTodayCard = h('button', { className: 'today t-habits', onclick: () => go({ page: 'habits' }) },
     h('span', { className: 'tc-label' }, icon('circle-dot', 14), 'Habits'),
