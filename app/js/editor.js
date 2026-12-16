@@ -67,7 +67,7 @@ export function noteScreen(id) {
     const p1 = h('input', { type: 'password', placeholder: 'Vault passphrase', ariaLabel: 'Vault passphrase', value: rememberedPass(), autocomplete: 'new-password' });
     const p2 = h('input', { type: 'password', placeholder: 'Confirm passphrase', ariaLabel: 'Confirm passphrase', value: rememberedPass(), autocomplete: 'new-password' });
     dialog({ title: 'Encrypt this note (E2E)', name: 'lock', tint: candy.Grape, body: h('div', {}, h('p', {}, 'Encrypted on this device with AES-256-GCM before syncing to Google Drive. Keep your passphrase safe — it can’t be recovered.'), h('div', { className: 'field' }, p1), h('div', { className: 'field' }, p2)), yes: 'Encrypt', go: () => {
-      if (p1.value.length < 4) { toast('Use at least 4 characters for your passphrase.'); p1.focus(); return false; }
+      if (p1.value.length < 8) { toast('Use at least 8 characters for your passphrase.'); p1.focus(); return false; }
       if (p1.value !== p2.value) { toast('Passphrases don’t match.'); p2.focus(); return false; }
       const pass = p1.value, snap = { body: cur.body || '', items: cur.items || [], archived: cur.archived || [] };
       sealNote(cur, pass).then(sealed => {

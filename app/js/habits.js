@@ -1,26 +1,18 @@
 // Habits & Daily Journal: day-at-a-glance ring, 14-day momentum, chains, monthly heatmap & year in pixels.
 import { add, addHabit, habit, logHabit, patchHabit, removeHabit, S } from './store.js';
-import { back as backButton, candy, circle, dialog, h, icon, pill, prefs, sheet, toast } from './ui.js';
+import { back as backButton, candy, circle, dialog, h, icon, pill, prefs, saveBlob, sheet, toast } from './ui.js';
 import { back, go } from './nav.js';
+import { askToNotify } from './keep.js';
+import { dayKey, habitCalendarFile, habitCalendarLink, isDoneOn, scheduledOn, targetOf, valueOn } from './remind.js';
+
+export { dayKey, isDoneOn, scheduledOn, targetOf, valueOn };
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const two = n => String(n).padStart(2, '0');
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-export function scheduledOn(hb, date) {
-  const dow = date.getDay();
-  if (hb.repeat === 'weekdays') return dow >= 1 && dow <= 5;
-  if (hb.repeat === 'weekends') return dow === 0 || dow === 6;
-  if (hb.repeat === 'custom' && Array.isArray(hb.days) && hb.days.length) return hb.days.includes(dow);
-  return true;
-}
-export const valueOn = (hb, key) => Number(hb.logs?.[key] || 0);
-export const targetOf = hb => (hb.mode === 'count' ? Math.max(1, Number(hb.target) || 1) : 1);
-export const isDoneOn = (hb, key) => valueOn(hb, key) >= targetOf(hb);
 
 const repeatText = hb => {
   if (hb.repeat === 'weekdays') return 'Weekdays';
@@ -139,11 +131,18 @@ export function habitsScreen() {
       chain: existing?.chain || '',
       remindTime: existing?.remindTime || '',
     };
-    const titleInput = h('input', { placeholder: 'Add title (e.g. Daily Reading, Run)', ariaLabel: 'Habit title', value: state.title, maxLength: 60 });
+    const titleInput = h('input', { placeholder: 'Add title (e.g. Daily Reading, Run)', ariaLabel: 'Habit title', value: state.title, maxLength: 120 });
     const targetInput = h('input', { type: 'number', min: 1, max: 999, value: String(state.target), ariaLabel: 'Daily target' });
     const unitInput = h('input', { placeholder: 'min, glasses, pages…', value: state.unit, ariaLabel: 'Unit', maxLength: 18 });
     const chainInput = h('input', { placeholder: 'Optional group (e.g. Morning Routine)', value: state.chain, ariaLabel: 'Chain group', maxLength: 36 });
     const timeInput = h('input', { type: 'time', value: state.remindTime, ariaLabel: 'Time of day' });
+    // Dingo rings while it's open; a calendar rings when it's closed too
+    const asEvent = () => ({ id: existing?.id, title: titleInput.value.trim() || 'Habit', remindTime: timeInput.value, repeat: state.repeat, days: state.days });
+    const calendarRows = h('div', { hidden: !state.remindTime },
+      h('p', { className: 'aside' }, 'Dingo reminds you while it’s open. To be reminded when it’s closed too, also put it in your calendar:'),
+      h('button', { type: 'button', className: 'row', onclick: () => open(habitCalendarLink(asEvent()), '_blank', 'noopener') }, h('i', { style: `--c:${candy.Sky}` }, icon('calendar-plus', 19)), h('span', {}, 'Google Calendar', h('small', {}, 'Opens with it filled in. Tap Save there')), icon('external-link', 18)),
+      h('button', { type: 'button', className: 'row', onclick: () => saveBlob(new Blob([habitCalendarFile(asEvent())], { type: 'text/calendar' }), 'Dingo habit.ics') }, h('i', { style: `--c:${candy.Tangerine}` }, icon('file-down', 19)), h('span', {}, 'Another calendar', h('small', {}, 'Saves a small file your calendar app opens'))));
+    timeInput.addEventListener('input', () => { calendarRows.hidden = !timeInput.value; });
 
     const countRow = h('div', { className: 'hb-form-pair', hidden: state.mode !== 'count' },
       h('label', {}, 'Target', h('div', { className: 'field' }, targetInput)),
@@ -190,6 +189,7 @@ export function habitsScreen() {
         chain: chainInput.value.trim(),
         remindTime: timeInput.value,
       };
+      if (payload.remindTime) askToNotify();
       if (isEdit) { patchHabit(existing.id, payload); toast('Habit updated'); }
       else { addHabit(payload); toast(`“${title}” added`); }
       d.close();
@@ -220,7 +220,8 @@ export function habitsScreen() {
           chainChips),
         h('div', { className: 'hb-group' },
           h('label', {}, 'Time of day (optional)'),
-          h('div', { className: 'field' }, timeInput)),
+          h('div', { className: 'field' }, timeInput),
+          calendarRows),
         h('div', { className: 'pair' },
           pill(isEdit ? 'Save changes' : 'Save habit', save, { tint: candy.Lime }),
           isEdit && pill('Delete', drop, { tint: candy.Tomato }))),

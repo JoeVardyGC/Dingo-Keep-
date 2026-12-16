@@ -149,3 +149,25 @@ test('habits merge per-day check-ins across devices and respect deletions', () =
   const gone = merge(merged, lib({ deletedHabits: { h1: 30 } }));
   assert.equal(gone.habits.length, 0);
 });
+
+test('a library Drive has not changed is not downloaded again', async () => {
+  const { syncOnce, emptyLibrary } = await import('../app/js/sync.js');
+  const { MemoryDrive } = await import('../app/js/drive.js');
+  const drive = new MemoryDrive();
+  let reads = 0;
+  const text = drive.text.bind(drive);
+  drive.text = id => { reads++; return text(id); };
+  let lib = emptyLibrary();
+  lib.notes = [{ id: 'a', kind: 'Text', title: 'One', body: '', updated: 1, created: 1 }];
+  const state = { get: () => lib, set: v => { lib = v; }, media: new Map() };
+  await syncOnce(drive, state);
+  await syncOnce(drive, state);
+  const after = reads;
+  await syncOnce(drive, state);
+  assert.equal(reads, after);
+  lib = { ...lib, notes: [{ ...lib.notes[0], title: 'Two', updated: 5 }] };
+  await syncOnce(drive, state);
+  const other = { get: () => emptyLibrary(), set: v => { other.lib = v; }, media: new Map() };
+  await syncOnce(drive, other);
+  assert.equal(other.lib.notes[0].title, 'Two');
+});

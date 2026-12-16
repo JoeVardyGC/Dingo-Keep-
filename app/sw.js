@@ -1,6 +1,6 @@
 // Keeps the app's own files so it opens quickly, without internet too. Notes are never stored here.
-const CACHE = 'dingo-45';
-const js = 'app bin config desk device dictate drive editor files habits inside install keep lock mapeditor mascot mind nav ocr pages pdf photoeditor recorder scan settings shared starter store sync thoughts tools ui vault viewer welcome words zip';
+const CACHE = 'dingo-46';
+const js = 'app bin config desk device dictate drive editor files habits inside install keep lock mapeditor mascot mind nav ocr pages pdf photoeditor recorder remind scan settings shared starter store sync thoughts tools ui vault viewer welcome words zip';
 /** Without these it can't open. */
 const SHELL = ['./', 'style.css', 'manifest.webmanifest', 'favicon.ico', 'icon.svg', 'assets/icons.svg', 'assets/img/star.svg', 'assets/img/google.svg', 'assets/fonts/outfit.ttf', ...js.split(' ').map(n => `js/${n}.js`)];
 /** Nice to have from the start. */
@@ -18,9 +18,9 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promi
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
-    const id = e.notification.data?.id, [open] = await self.clients.matchAll({ type: 'window' });
-    if (!open) return self.clients.openWindow('./?note=' + encodeURIComponent(id));
-    open.postMessage({ open: id }); return open.focus();
+    const id = e.notification.data?.id, page = e.notification.data?.page, [open] = await self.clients.matchAll({ type: 'window' });
+    if (!open) return self.clients.openWindow(page ? './?page=' + encodeURIComponent(page) : './?note=' + encodeURIComponent(id));
+    open.postMessage(page ? { page } : { open: id }); return open.focus();
   })());
 });
 // the newest from the web; what's kept here when there's no connection, or one too slow to wait for

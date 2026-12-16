@@ -110,6 +110,16 @@ export function mediaNames(lib) {
 }
 
 const stamp = files => files.map(f => f.id + ':' + f.version).join();
+/** The last library.json read, by its id and version: one Drive hasn't changed isn't downloaded again. */
+let seen = { key: '', text: '', drive: null };
+async function read(drive, f) {
+  const key = f.version ? f.id + ':' + f.version : '';
+  // the words are kept, not the notes made of them, so nothing done to the notes can change what was read
+  const text = key && seen.key === key && seen.drive === drive ? seen.text : await drive.text(f.id);
+  const lib = decode(text);
+  if (key) seen = { key, text, drive };
+  return lib;
+}
 
 /**
  * One round with Drive: take in what others changed, then send what this device changed.
@@ -122,7 +132,7 @@ export async function syncOnce(drive, state) {
     const files = (await drive.list()).sort((a, b) => (a.id < b.id ? -1 : 1));
     const held = files.filter(f => f.name === LIBRARY);
     let theirs = null;
-    for (const f of held) { const lib = decode(await drive.text(f.id)); theirs = theirs ? merge(theirs, lib) : lib; }
+    for (const f of held) { const lib = await read(drive, f); theirs = theirs ? merge(theirs, lib) : lib; }
     const next = theirs ? merge(state.get(), theirs) : state.get();
     if (theirs) state.set(next);
 

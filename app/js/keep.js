@@ -4,6 +4,7 @@ import { note, patch, S } from './store.js';
 import { candy, dialog, faceOf, h, icon, pill, saveBlob, sheet, toast } from './ui.js';
 import { back, go, nav, swap } from './nav.js';
 import { lockOn } from './lock.js';
+import { dayKey, habitsDue } from './remind.js';
 
 // ---- labels ------------------------------------------------------------------------------------
 const alike = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -72,11 +73,31 @@ function ring() {
   if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.getRegistration().then(r => r?.showNotification(lockOn() ? 'Dingo reminder' : many ? `${due.length} reminders` : name, { body: lockOn() ? 'Open Dingo to see it.' : many ? due.map(faceOf).join(', ') : 'Reminder from Dingo', tag: first.id, icon: 'assets/img/app-192.png', data: { id: first.id } })).catch(() => {});
   dialog({ title: many ? `${due.length} reminders` : name, name: 'bell', tint: candy.Tangerine, body: many ? h('div', {}, due.map(n => h('button', { type: 'button', className: 'row', onclick: e => { e.currentTarget.closest('dialog').close(); go({ note: n.id }); } }, h('span', {}, faceOf(n), h('small', {}, whenDue(first.remind)))))) : `Reminder for ${when.replace(/^[TY]/, c => c.toLowerCase())}.`, yes: many ? 'OK' : 'Open', no: many ? null : 'Done', go: () => { if (!many && note(first.id)) go({ note: first.id }); } });
 }
-setInterval(ring, 15_000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(ring, 400); });
-export const ringSoon = () => setTimeout(ring, 1500);
+// ---- habit reminders ---------------------------------------------------------------------------
+// A habit's time of day rings once a day on each device, up to two hours late (a phone may have paused
+// Dingo), and not once it's done. What has rung is kept on this device only, so syncing stays quiet.
+const RUNG = 'dingo.rung';
+const rungDays = () => { try { const o = JSON.parse(localStorage.getItem(RUNG) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+function ringHabits() {
+  if (!S.account || S.status === 'loading' || document.querySelector('dialog.locked, dialog.intro')) return;
+  const due = habitsDue(S.lib.habits, new Date(), rungDays());
+  if (!due.length) return;
+  const key = dayKey(), rung = rungDays(), live = new Set((S.lib.habits || []).map(x => x.id)), kept = {};
+  for (const [id, day] of Object.entries(rung)) if (live.has(id) && day === key) kept[id] = day;
+  for (const hb of due) kept[hb.id] = key;
+  try { localStorage.setItem(RUNG, JSON.stringify(kept)); } catch { /* it may ring again */ }
+  const many = due.length > 1, name = many ? `${due.length} habits` : due[0].title || 'Your habit', list = due.map(x => x.title || 'Habit').join(', ');
+  if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.getRegistration().then(r => r?.showNotification(lockOn() ? 'Dingo reminder' : name, { body: lockOn() ? 'Open Dingo to see it.' : many ? list : 'Time for your habit', tag: 'habits-' + key, icon: 'assets/img/app-192.png', data: { page: 'habits' } })).catch(() => {});
+  dialog({ title: name, name: 'bell', tint: candy.Tangerine, body: many ? `Time for ${list}.` : 'It’s time for this habit.', yes: 'Open', no: 'Done', go: () => go({ page: 'habits' }) });
+}
+const ringAll = () => { ring(); ringHabits(); };
+setInterval(ringAll, 15_000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(ringAll, 400); });
+export const ringSoon = () => setTimeout(ringAll, 1500);
+/** Asks once for leave to notify, when a habit is given a time: it can only be asked at a tap. */
+export const askToNotify = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); };
 /** Opens the note a tapped notification was about. */
-export function openAsked() { const id = new URLSearchParams(location.search).get('note'); if (!id) return; history.replaceState(history.state, '', location.pathname); if (note(id)) go({ note: id }); }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open && S.account && note(e.data.open)) go({ note: e.data.open }); });
+export function openAsked() { const q = new URLSearchParams(location.search), id = q.get('note'), page = q.get('page'); if (!id && !page) return; history.replaceState(history.state, '', location.pathname); if (page === 'habits') go({ page }); else if (note(id)) go({ note: id }); }
+navigator.serviceWorker?.addEventListener('message', e => { if (!S.account) return; if (e.data?.page === 'habits') go({ page: 'habits' }); else if (e.data?.open && note(e.data.open)) go({ note: e.data.open }); });
 
 /** These three, for any note's menu. */
 export const extras = id => { const n = note(id); return [['Labels', 'tag', () => labelNote(id)], [n.remind > 0 ? 'Change reminder' : 'Remind me', 'bell', () => remindMe(id)], [n.filed ? 'Take out of archive' : 'Archive', 'archive', () => fileAway(id)]]; };
