@@ -282,10 +282,12 @@ addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidt
 
 // ---- the screen ------------------------------------------------------------------------------------
 export const dots = () => h('span', { className: 'dots' }, h('i'), h('i'), h('i'), h('i'));
+const syncLabel = () => (S.demo ? 'Sign in to sync' : S.status === 'saving' || S.status === 'loading' ? 'Syncing…' : S.status === 'failed' || S.status === 'offline' ? 'Retry sync' : 'Sync now');
+function syncNow() { if (S.demo) return signIn(); if (S.status === 'saved' && S.drive) toast('Checking Google Drive…'); mend(); }
 const places = () => [
   ['Today', 'sun', () => go({ page: 'today' })], ['Thought of the day', 'sparkles', () => go({ page: 'thoughts' })],
   ['Templates', 'layers', () => import('./templates.js').then(m => m.openTemplates(nav.page === 'desk' ? nav.folder : ''))],
-  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], ['Settings', 'settings', () => go({ settings: true })],
+  ['Files', 'files', () => go({ page: 'files' })], ['Tools', 'wrench', () => go({ page: 'tools' })], ['Search', 'search', openSearch], ['Import audio', 'audio-lines', bringSound], ['Reminders', 'bell', () => go({ page: 'desk', folder: '', shelf: 'Reminders' })], ['Archive', 'archive', () => go({ page: 'desk', folder: '', shelf: 'Archive' })], ['Recycle bin', 'trash-2', () => go({ page: 'bin' })], [syncLabel(), 'cloud', syncNow], ['Settings', 'settings', () => go({ settings: true })],
 ];
 async function bringSound() { for (const f of await pickFiles('audio/*', true)) await importSound(f, nav.folder); }
 export function openSearch() {
@@ -308,12 +310,11 @@ export function deskScreen() {
   if (find) lookInside('', pdfs);
   find = '';
   const searchBtn = circle('search', 'Search', openSearch, 44, 19);
-  const syncDot = lens(h('button', { id: 'syncdot', className: 'glass circle syncdot', style: 'width:44px;height:44px', ariaLabel: 'Saved to Google Drive. Sync now', title: 'Saved to Google Drive', onclick: () => { if (S.status === 'saved' && S.drive) toast('Checking Google Drive…'); mend(); } }, icon('cloud', 19), h('i', { className: 'dot', ariaHidden: 'true' })));
   const more = circle(f ? 'ellipsis' : dots(), 'More options', () => menuNow(), 44, 20);
   const menuNow = () => (f ? folderMenu(f.id, more) : menu(more, places()));
   const chipNav = !f && h('nav', { id: 'chips', className: 'chips', ariaLabel: 'Shelves' }, chips());
   const screen = h('div', { className: 'page desktop' },
-    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 44, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), lens(h('button', { id: 'state', className: 'glass', hidden: true, onclick: () => (S.demo ? signIn() : mend()) })), syncDot, searchBtn, more),
+    h('header', { className: 'top' }, f ? circle('chevron-left', 'Back', back, 44, 22) : h('span', { className: 'mark', role: 'img', ariaLabel: 'Dingo' }), lens(h('button', { id: 'state', className: 'glass', hidden: true, onclick: () => (S.demo ? signIn() : mend()) })), searchBtn, more),
     h('h1', { className: `title ${f || !SHELVES[shelf] ? 'all' : shelf.toLowerCase()}`, id: 'deskname' }, f ? f.name : headOf(shelf)),
     chipNav,
     !f && !S.demo && !installed && canInstall() && !sessionStorage.getItem('dingo.tabhint') && tabHint(),
@@ -357,21 +358,13 @@ function nothing() {
   const [title, body, shape, label, act] = nav.folder ? ['Nothing in here yet', 'Hold or right-click a note or file and choose Move to folder.', 'square', 'New note', () => newNote('Text')] : EMPTY[nav.shelf] || NOLABEL;
   return h('div', { className: 'empty' }, mascot(shape, 'asleep'), h('h2', {}, title), h('p', {}, body), pill(label, act, { tint: candy.Sky }));
 }
-/** A word at the top when something needs doing (or in Demo mode), and a calm sync dot otherwise. */
+/** A word at the top only when something needs doing (or in Demo mode); manual sync lives in the 4-dot menu. */
 export function drawState() {
-  const b = $('#state'), dot = $('#syncdot'), warn = S.demo || ['failed', 'signin', 'newer', 'offline'].includes(S.status);
+  const b = $('#state'), warn = S.demo || ['failed', 'signin', 'newer', 'offline'].includes(S.status);
   if (b) {
     b.hidden = !warn;
     b.classList.toggle('demo', !!S.demo);
     b.textContent = S.demo ? 'Demo · Sign in to save' : STATUS[S.status];
-  }
-  if (dot) {
-    dot.hidden = warn;
-    const busy = S.status === 'saving' || S.status === 'loading';
-    dot.classList.toggle('busy', busy);
-    const savedTip = installed ? STATUS.saved : `${STATUS.saved} · Install for offline mode`;
-    dot.title = busy ? STATUS[S.status] : savedTip;
-    dot.ariaLabel = busy ? STATUS[S.status] : `${savedTip}. Sync now`;
   }
 }
 
