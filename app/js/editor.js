@@ -23,39 +23,39 @@ export function noteScreen(id) {
   const vaulted = isVaulted(n);
   const openData = vaulted ? unlockedPayload(id) : null;
   const list = n.kind === 'List', when = h('p', { className: 'when' }, longDate(n.updated), vaulted && h('span', { className: 'e2ebadge' }, icon('lock', 13), 'E2E encrypted'));
-  let sealTimer = 0;
+  let sealTimer = 0, vaultDirty = false;
+  const flushVault = (passOverride) => {
+    clearTimeout(sealTimer); sealTimer = 0;
+    if (!vaulted || !vaultDirty) return Promise.resolve();
+    vaultDirty = false;
+    const cur = note(id), pass = passOverride || unlockedPass(id);
+    if (!cur || !isVaulted(cur) || !pass) return Promise.resolve();
+    const snap = { body: openData.body || '', items: openData.items || [], archived: openData.archived || [] };
+    return encryptPayload(snap, pass).then(vault => {
+      if (!note(id)) return;
+      patch(id, { vault, body: '', items: [], archived: [] });
+      if (when.firstChild && note(id)) when.firstChild.textContent = longDate(note(id).updated);
+    }).catch(() => toast('Couldn’t encrypt your changes.'));
+  };
   const saveVault = nextFields => {
     Object.assign(openData, nextFields);
+    vaultDirty = true;
     clearTimeout(sealTimer);
-    sealTimer = setTimeout(async () => {
-      const cur = note(id), pass = unlockedPass(id);
-      if (!cur || !isVaulted(cur) || !pass) return;
-      try {
-        const vault = await encryptPayload({ body: openData.body || '', items: openData.items || [], archived: openData.archived || [] }, pass);
-        patch(id, { vault, body: '', items: [], archived: [] });
-        when.firstChild.textContent = longDate(note(id).updated);
-      } catch { toast('Couldn’t encrypt your changes.'); }
-    }, 280);
+    sealTimer = setTimeout(() => { flushVault(); }, 280);
   };
   const writeFields = fields => {
-    if (!vaulted) { patch(id, fields); when.firstChild.textContent = longDate(note(id).updated); return; }
+    if (!vaulted) { patch(id, fields); if (when.firstChild && note(id)) when.firstChild.textContent = longDate(note(id).updated); return; }
     const { title: nextTitle, ...secret } = fields;
-    if (nextTitle !== undefined) patch(id, { title: nextTitle });
+    if (nextTitle !== undefined) { patch(id, { title: nextTitle }); if (when.firstChild && note(id)) when.firstChild.textContent = longDate(note(id).updated); }
     if (Object.keys(secret).length) saveVault(secret);
   };
-  const swapEditor = () => {
-    const cur = $('.editor');
-    if (!cur) return;
-    const fresh = noteScreen(id);
-    fresh.style.zIndex = cur.style.zIndex;
-    cur.replaceWith(fresh);
-    growAll(fresh);
-  };
+  const swapEditor = () => dispatchEvent(new CustomEvent('noteswap', { detail: id }));
   const encryptAction = () => {
     const cur = note(id);
     if (!cur) return;
     if (isVaulted(cur)) {
       dialog({ title: 'Remove E2E encryption?', name: 'lock-open', tint: candy.Tangerine, body: 'This note will be stored normally in your private Google Drive app folder.', yes: 'Decrypt note', go: () => {
+        clearTimeout(sealTimer); vaultDirty = false;
         const d = unlockedPayload(id) || {};
         lockNote(id);
         patch(id, { body: d.body || '', items: d.items || [], archived: d.archived || [], vault: undefined });
@@ -87,7 +87,7 @@ export function noteScreen(id) {
     !list && ['Mind map', 'list-tree', () => go({ map: 'of' })],
     !list && ['Card color', 'palette', () => pickNoteTint(id)],
     [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
-    vaulted && ['Lock note now', 'lock', () => { lockNote(id); back(); toast('Note locked'); }],
+    vaulted && ['Lock note now', 'lock', () => { const p = unlockedPass(id); flushVault(p).finally(() => { lockNote(id); back(); toast('Note locked'); }); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
     ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id).filter(x => x[0] !== 'Labels'), !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
   const pics = h('div', { className: 'pics' }), drawPics = () => {
@@ -121,7 +121,7 @@ export function noteScreen(id) {
   };
   addEventListener('notemeta', onMeta);
   const root = page(top(id, more), sheetCard);
-  if (body.quit) root.quit = body.quit;
+  root.quit = () => { flushVault(); body.quit?.(); };
   root.append(h('div', { className: 'tools' }, lens(h('div', { className: 'dock glass' }, tools, tool('tag', 'Labels', () => labelNote(id)), tool('mic', 'Speak to type', () => listen(root, body.say)), tool('camera', 'Take a photo', () => put(true)), tool('image-plus', 'Add a photo', () => put(false))))));
   return root;
 }
@@ -133,8 +133,7 @@ function vaultGate(id) {
     if (!box.value) { box.focus(); return; }
     try {
       await unlockNote(n, box.value);
-      const cur = $('.editor');
-      if (cur) { const fresh = noteScreen(id); fresh.style.zIndex = cur.style.zIndex; cur.replaceWith(fresh); growAll(fresh); }
+      dispatchEvent(new CustomEvent('noteswap', { detail: id }));
     } catch { err.textContent = 'Wrong passphrase. Try again.'; box.select(); }
   };
   const root = page(

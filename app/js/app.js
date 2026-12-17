@@ -80,7 +80,9 @@ function again(k) {
   const swapIn = e => {
     if (seq[k] !== turn || layers[k] !== old || !e) return;
     const at = old.scrollTop;
+    old.quit?.();
     e.style.zIndex = old.style.zIndex; old.replaceWith(e); layers[k] = e; growAll(e); e.scrollTop = at;
+    syncInert();
   };
   if (built && typeof built.then === 'function') built.then(swapIn); else swapIn(built);
 }
@@ -134,6 +136,7 @@ addEventListener('keydown', e => {
 });
 
 addEventListener('nameme', nameMe);
+addEventListener('noteswap', e => { if (!e.detail || nav.note === e.detail) again('note'); });
 addEventListener('home', () => { stale = true; newDock(); if (keys.base === `desk ${nav.shelf}`) { keys.base = ''; draw(nav); } });
 addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 'touch' && e.target.closest?.('button,[role=button],a')) navigator.vibrate?.(8); }, { passive: true });
 
