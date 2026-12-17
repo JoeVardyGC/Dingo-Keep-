@@ -22,13 +22,14 @@ export function noteScreen(id) {
   if (isVaulted(n) && !unlockedPayload(id)) return vaultGate(id);
   const vaulted = isVaulted(n);
   const openData = vaulted ? unlockedPayload(id) : null;
+  const openPass = vaulted ? unlockedPass(id) : '';
   const list = n.kind === 'List', when = h('p', { className: 'when' }, longDate(n.updated), vaulted && h('span', { className: 'e2ebadge' }, icon('lock', 13), 'E2E encrypted'));
   let sealTimer = 0, vaultDirty = false;
   const flushVault = (passOverride) => {
     clearTimeout(sealTimer); sealTimer = 0;
     if (!vaulted || !vaultDirty) return Promise.resolve();
     vaultDirty = false;
-    const cur = note(id), pass = passOverride || unlockedPass(id);
+    const cur = note(id), pass = passOverride || openPass || unlockedPass(id);
     if (!cur || !isVaulted(cur) || !pass) return Promise.resolve();
     const snap = { body: openData.body || '', items: openData.items || [], archived: openData.archived || [] };
     return encryptPayload(snap, pass).then(vault => {
@@ -126,13 +127,15 @@ export function noteScreen(id) {
   return root;
 }
 function vaultGate(id) {
-  const n = note(id), box = h('input', { type: 'password', placeholder: 'Enter vault passphrase', ariaLabel: 'Vault passphrase', value: rememberedPass(), autocomplete: 'current-password' });
+  const n = note(id), box = h('input', { type: 'password', placeholder: 'Enter vault passphrase', ariaLabel: 'Vault passphrase', value: '', autocomplete: 'off' });
   const err = h('p', { className: 'vault-err' });
   const unlock = async e => {
     e?.preventDefault();
     if (!box.value) { box.focus(); return; }
+    const cur = note(id);
+    if (!cur) return;
     try {
-      await unlockNote(n, box.value);
+      await unlockNote(cur, box.value);
       dispatchEvent(new CustomEvent('noteswap', { detail: id }));
     } catch { err.textContent = 'Wrong passphrase. Try again.'; box.select(); }
   };

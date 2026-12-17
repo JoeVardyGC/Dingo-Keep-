@@ -13,6 +13,7 @@ import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { canInstall, install } from './install.js';
+import { lockNote } from './vault.js';
 
 speakThrough(toast); applyLook();
 const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {}, seq = {};
@@ -86,8 +87,12 @@ function again(k) {
   };
   if (built && typeof built.then === 'function') built.then(swapIn); else swapIn(built);
 }
-/** A new note left without a word in it isn't kept, as on the phone. */
-function left(id) { const n = note(id); if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id, false); }
+/** A new note left without a word in it isn't kept, as on the phone; vaulted notes lock on exit. */
+function left(id) {
+  const n = note(id);
+  if (n && isEmpty(n) && !(n.kind === 'Map' && /"k":\[/.test(n.map || ''))) removeNote(id, false);
+  lockNote(id);
+}
 function refresh() {
   if (document.body.classList.contains('dragging')) return setTimeout(refresh, 400);
   stale = false;
