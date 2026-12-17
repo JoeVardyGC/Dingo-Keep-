@@ -47,3 +47,40 @@ test('a skipped day reads as skipped, not done, and never rings', () => {
   assert.equal(isSkippedOn(open, key), false);
   assert.equal(habitsDue([open], now).length, 1);
 });
+
+test('the weekly summary counts each habit over the seven days, leaving out skips and days before it was made', async () => {
+  const { weekReport } = await import('../app/js/remind.js');
+  const sun = new Date(2026, 11, 20); // Sunday 20 Dec 2026; the week is Mon 14 to Sun 20
+  const k = d => dayKey(new Date(2026, 11, d));
+  const walk = { id: 'w', title: 'Walk', repeat: 'daily', logs: { [k(14)]: 1, [k(15)]: 1, [k(16)]: 1, [k(17)]: 1, [k(18)]: 1, [k(19)]: 1, [k(20)]: 1 }, created: new Date(2026, 10, 1).getTime() };
+  const read = { id: 'r', title: 'Reading', repeat: 'custom', days: [1, 2, 4, 5, 6], logs: { [k(14)]: 1, [k(15)]: -1 }, created: new Date(2026, 10, 1).getTime() };
+  const fresh = { id: 'f', title: 'Quran', repeat: 'daily', logs: { [k(19)]: 1 }, created: new Date(2026, 11, 19, 9).getTime() };
+  const r = weekReport([walk, read, fresh], sun, new Date(2027, 0, 1));
+  assert.equal(dayKey(r.start), k(14));
+  assert.equal(dayKey(r.end), k(20));
+  const by = Object.fromEntries(r.habits.map(x => [x.id, x]));
+  assert.deepEqual([by.w.done, by.w.total], [7, 7]);
+  assert.deepEqual([by.r.done, by.r.total, by.r.skipped], [1, 4, 1]); // Tue skipped; Thu, Fri, Sat missed
+  assert.deepEqual([by.f.done, by.f.total], [1, 2]); // made Saturday: only Sat and Sun count
+  assert.deepEqual(r.kept.map(x => x.id), ['w']);
+  assert.deepEqual(r.slipped.map(x => x.id), ['r']);
+  assert.equal(r.done, 9); assert.equal(r.total, 13);
+  assert.equal(dayKey(r.best.date), k(14)); // Monday: everything due was done
+});
+
+test('a week with nothing due has no summary figures', async () => {
+  const { weekReport } = await import('../app/js/remind.js');
+  const r = weekReport([], new Date(2026, 11, 20));
+  assert.equal(r.total, 0); assert.equal(r.pct, -1); assert.equal(r.best, null); assert.deepEqual(r.habits, []);
+});
+
+test('on the last day of the week, what is still to do today is not counted as missed', async () => {
+  const { weekReport } = await import('../app/js/remind.js');
+  const sun = new Date(2026, 11, 20, 12), k = d => dayKey(new Date(2026, 11, d));
+  const walk = { id: 'w', title: 'Walk', repeat: 'daily', logs: { [k(14)]: 1, [k(15)]: 1 }, created: 0 };
+  const r = weekReport([walk], sun, sun);
+  assert.deepEqual([r.habits[0].done, r.habits[0].total], [2, 6]); // Sunday not done yet: left out
+  const r2 = weekReport([{ ...walk, logs: { ...walk.logs, [k(20)]: 1 } }], sun, sun);
+  assert.deepEqual([r2.habits[0].done, r2.habits[0].total], [3, 7]);
+  assert.equal(r.days[6].open, true); assert.notEqual(dayKey(r.worst.date), k(20));
+});

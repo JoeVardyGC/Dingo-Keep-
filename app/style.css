@@ -597,3 +597,20 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .hb-list.slide-back, .hb-daynav.slide-back h2 { animation: hb-in-back .26s var(--spring, ease-out); }
 .hb-list.slide-fwd, .hb-daynav.slide-fwd h2 { animation: hb-in-fwd .26s var(--spring, ease-out); }
 @media (prefers-reduced-motion: reduce) { .hb-list[class*=slide-], .hb-daynav[class*=slide-] h2 { animation: none; } }
+/* Weekly habit summary */
+.hb-week { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 16px; border-radius: 22px; background: color-mix(in srgb, var(--panel) 54%, transparent); color: var(--ink); text-align: left; transition: scale .25s var(--spring); }
+.hb-week:active { scale: .97; }
+.hb-week > span { flex: 1; min-width: 0; display: grid; }
+.hb-week b { font: 700 15px/19px var(--ui); }
+.hb-week small { font: 500 12.5px/16px var(--ui); color: var(--soft); }
+.hb-wk-top { display: flex; align-items: center; gap: 16px; padding: 6px 20px 14px; }
+.hb-wk-top > div:last-child { display: grid; gap: 2px; min-width: 0; }
+.hb-wk-top > div:last-child b { font: 700 20px/24px var(--ui); }
+.hb-wk-top > div:last-child small { font-size: 13px; line-height: 17px; color: var(--soft); }
+.hb-wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 0 20px 10px; max-width: 420px; }
+.hb-wk-days > div { display: grid; justify-items: center; gap: 5px; }
+.hb-wk-days .hb-px { width: 100%; max-width: 38px; }
+.hb-wk-days .hb-px.now { box-shadow: 0 0 0 2px var(--ink); }
+.hb-wk-days small { font: 600 11.5px/14px var(--ui); color: var(--soft); }
+.hb-wk-h { font: 700 13px/18px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--soft); padding: 14px 20px 2px; }
+.hb-wk-list .row { min-height: 50px; padding: 7px 18px; }

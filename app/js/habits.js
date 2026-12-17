@@ -3,7 +3,7 @@ import { add, addHabit, habit, logHabit, patchHabit, removeHabit, S } from './st
 import { back as backButton, candy, circle, dialog, h, icon, pill, prefs, saveBlob, sheet, toast } from './ui.js';
 import { back, go } from './nav.js';
 import { askToNotify } from './keep.js';
-import { dayKey, habitCalendarFile, habitCalendarLink, isDoneOn, isSkippedOn, scheduledOn, SKIP, targetOf, valueOn } from './remind.js';
+import { dayKey, habitCalendarFile, habitCalendarLink, isDoneOn, isSkippedOn, scheduledOn, SKIP, targetOf, valueOn, weekReport } from './remind.js';
 
 export { dayKey, isDoneOn, isSkippedOn, scheduledOn, targetOf, valueOn };
 
@@ -111,6 +111,37 @@ const ordinal = n => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Which week a Sunday or Monday shows: on Sunday the week ending today, on Monday the one that ended yesterday. */
+const weekEnd = (today = new Date()) => (today.getDay() === 1 ? addDays(today, -1) : today);
+
+/** The weekly summary: what was kept up over seven days and where it slipped. */
+export function openWeek(end = new Date()) {
+  const r = weekReport(S.lib.habits || [], end), today = new Date();
+  const short = d => d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  const title = sameDay(r.end, today) ? 'Your week' : sameDay(r.end, addDays(today, -1)) ? 'Last week' : 'Week ending ' + short(r.end);
+  const line = (x, tint, name) => h('div', { className: 'row' },
+    h('i', { style: `--c:${tint}` }, icon(name, 18)),
+    h('span', {}, x.title, h('small', {}, x.total ? `${x.done} of ${x.total} days` + (x.skipped ? ` · ${x.skipped} skipped` : '') : `Skipped ${x.skipped === 1 ? 'its one day' : `all ${x.skipped} days`}`)));
+  const part = (head, rows, tint, name) => rows.length ? [h('h3', { className: 'hb-wk-h' }, head), h('div', { className: 'hb-wk-list' }, rows.map(x => line(x, tint, name)))] : [];
+  const middle = r.habits.filter(x => x.total && x.pct >= 0.5 && x.pct < 1);
+  const onlySkipped = r.habits.filter(x => !x.total);
+  if (!r.total) return sheet(title, `${short(r.start)} to ${short(r.end)}`, [h('p', { className: 'aside' }, r.habits.length ? 'Every habit this week was skipped, so there’s nothing to count.' : 'No habits were due this week.')]);
+  return sheet(title, `${short(r.start)} to ${short(r.end)}`, [
+    h('div', { className: 'hb-wk-top' },
+      h('div', { className: 'hb-ring-wrap' }, ringSvg(r.done, r.total, 82, 8), h('b', {}, `${Math.round(r.pct * 100)}%`)),
+      h('div', {}, h('b', {}, `${r.done} of ${r.total} done`),
+        h('small', {}, [r.best && `Best day: ${DAY_NAMES[r.best.date.getDay()]}`, r.worst && `Hardest: ${DAY_NAMES[r.worst.date.getDay()]}`].filter(Boolean).join(' · ') || 'Every day went the same way'))),
+    h('div', { className: 'hb-wk-days' }, r.days.map(d => h('div', {},
+      h('i', { className: 'hb-px ' + heatClass(d.open && !d.done ? -1 : d.pct, false) + (d.open ? ' now' : ''), title: `${short(d.date)}: ${d.done}/${d.total}` }),
+      h('small', {}, DAYS[d.date.getDay()])))),
+    ...part('Kept up', r.kept, candy.Lime, 'check'),
+    ...part('Mostly kept', middle, candy.Sky, 'circle-dot'),
+    ...part('Slipped', r.slipped, candy.Tomato, 'minus'),
+    ...part('Rested', onlySkipped, candy.Grape, 'moon'),
+  ]);
+}
 
 let wantCreate = false;
 export function askNewHabit() { wantCreate = true; }
@@ -369,6 +400,13 @@ export function habitsScreen() {
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => openDailyJournal(viewDate) }, icon('scroll-text', 18), h('span', {}, 'Journal')),
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => { tab = 'progress'; draw(); } }, icon('sparkles', 18), h('span', {}, current ? `${current} day streak` : `${best || 0} best`)),
         h('button', { type: 'button', className: 'hb-act glass', onclick: () => openEditor(null) }, icon('plus', 18), h('span', {}, 'New habit'))),
+      offset === 0 && list.length > 0 && (today.getDay() === 0 || today.getDay() === 1) && (() => {
+        const r = weekReport(list, weekEnd(today));
+        return r.total ? h('button', { type: 'button', className: 'hb-week glass', onclick: () => openWeek(weekEnd(today)) },
+          icon('sparkles', 18),
+          h('span', {}, h('b', {}, today.getDay() === 0 ? 'Your week' : 'Last week'), h('small', {}, `${r.done} of ${r.total} done · ${r.slipped.length ? r.slipped.length + ' slipped' : 'nothing slipped'}`)),
+          icon('chevron-right', 16)) : null;
+      })(),
       h('div', { className: 'hb-daynav' + (slide ? ' slide-' + slide : '') },
         h('button', { type: 'button', className: 'glass circle', style: 'width:36px;height:36px', ariaLabel: 'Previous day', onclick: () => { offset--; slide = 'back'; draw(); slide = ''; } }, icon('chevron-left', 18)),
         h('h2', {}, dateTitle),
@@ -440,6 +478,10 @@ export function habitsScreen() {
       list.length > 0 && h('div', { className: 'hb-filter-bar' },
         h('button', { type: 'button', className: 'chip glass' + (filterId === 'all' ? ' on' : ''), onclick: () => { filterId = 'all'; draw(); } }, 'All habits'),
         ...list.map(hb => h('button', { type: 'button', className: 'chip glass' + (filterId === hb.id ? ' on' : ''), onclick: () => { filterId = hb.id; draw(); } }, hb.title))),
+      list.length > 0 && h('button', { type: 'button', className: 'hb-week glass', onclick: () => openWeek(today) },
+        icon('sparkles', 18),
+        h('span', {}, h('b', {}, 'Weekly summary'), h('small', {}, 'The last seven days, habit by habit')),
+        icon('chevron-right', 16)),
       h('section', { className: 'hb-card glass hb-stat-card' },
         h('div', { className: 'hb-stat-top' },
           h('span', { className: 'hb-streak-line' }, h('b', {}, `⚡ ${current}`), h('span', {}, `Best ${best}`)),

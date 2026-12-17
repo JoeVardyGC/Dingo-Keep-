@@ -42,3 +42,42 @@ const stamp = t => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, '');
 const line = s => s.replace(/([\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
 export const habitCalendarLink = (hb, now) => { const e = habitEvent(hb, now); return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: hb.title, dates: `${e.start}/${e.end}`, recur: e.rule }); };
 export const habitCalendarFile = (hb, now) => { const e = habitEvent(hb, now); return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dingo//EN', 'BEGIN:VEVENT', `UID:${hb.id || crypto.randomUUID()}-habit@dingo`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${e.start}`, `DTEND:${e.end}`, e.rule, `SUMMARY:${line(hb.title)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${line(hb.title)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'); };
+
+/** The seven days ending on `end`: what each habit was due, done and skipped, best first. Days before a habit was made, and what's still to do today, don't count. */
+export function weekReport(habits, end = new Date(), now = new Date()) {
+  const open = dayKey(now); // today is still going: what isn't done yet doesn't count as missed
+  const days = Array.from({ length: 7 }, (_, i) => new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6 + i));
+  const born = hb => (hb.created ? dayKey(new Date(hb.created)) : '');
+  const rows = habits.map(hb => {
+    let done = 0, total = 0, skipped = 0;
+    for (const d of days) {
+      const key = dayKey(d);
+      if (!scheduledOn(hb, d) || (key < born(hb) && !hb.logs?.[key])) continue;
+      if (isSkippedOn(hb, key)) { skipped++; continue; }
+      if (key === open && !isDoneOn(hb, key)) continue;
+      total++; if (isDoneOn(hb, key)) done++;
+    }
+    return { id: hb.id, title: hb.title, done, total, skipped, pct: total ? done / total : -1 };
+  }).filter(r => r.total || r.skipped);
+  const perDay = days.map(d => {
+    const key = dayKey(d);
+    let done = 0, total = 0;
+    for (const hb of habits) {
+      if (!scheduledOn(hb, d) || isSkippedOn(hb, key) || (key < born(hb) && !hb.logs?.[key])) continue;
+      total++; if (isDoneOn(hb, key)) done++;
+    }
+    return { date: d, key, done, total, pct: total ? done / total : -1, open: key === open };
+  });
+  const done = rows.reduce((n, r) => n + r.done, 0), total = rows.reduce((n, r) => n + r.total, 0);
+  const counted = perDay.filter(d => d.total && !d.open);
+  const best = counted.length ? counted.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
+  const worst = counted.length ? counted.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
+  rows.sort((a, b) => b.pct - a.pct || b.done - a.done);
+  return {
+    start: days[0], end: days[6], days: perDay, done, total, pct: total ? done / total : -1, habits: rows,
+    kept: rows.filter(r => r.total && r.done === r.total),
+    slipped: rows.filter(r => r.total && r.pct < 0.5),
+    best: best && best.pct > (worst?.pct ?? -1) ? best : null,
+    worst: worst && best && worst.pct < best.pct ? worst : null,
+  };
+}
