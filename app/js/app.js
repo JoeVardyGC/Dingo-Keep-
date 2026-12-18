@@ -13,7 +13,7 @@ import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { canInstall, install } from './install.js';
-import { lockNote } from './vault.js';
+import { isVaulted, lockNote, lockVault, unlockedCount } from './vault.js';
 
 speakThrough(toast); applyLook();
 const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {}, seq = {};
@@ -142,6 +142,17 @@ addEventListener('keydown', e => {
 
 addEventListener('nameme', nameMe);
 addEventListener('noteswap', e => { if (!e.detail || nav.note === e.detail) again('note'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !unlockedCount()) return;
+  const openNote = nav.note ? note(nav.note) : null;
+  if (openNote && isVaulted(openNote)) {
+    layers.note?.quit?.();
+    lockVault();
+    again('note');
+  } else {
+    lockVault();
+  }
+});
 addEventListener('home', () => { stale = true; newDock(); if (keys.base === `desk ${nav.shelf}`) { keys.base = ''; draw(nav); } });
 addEventListener('pointerdown', e => { if (prefs.haptics && e.pointerType === 'touch' && e.target.closest?.('button,[role=button],a')) navigator.vibrate?.(8); }, { passive: true });
 

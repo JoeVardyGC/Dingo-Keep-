@@ -1,5 +1,5 @@
 // A note, open: a page of its own with its tools in glass at the foot (ui/notes/NoteEditor.kt).
-import { add, locked, note, patch, S, tick, uid } from './store.js';
+import { add, blobOf, locked, note, patch, S, tick, uid } from './store.js';
 import { $, back as backButton, candy, circle, dialog, faceOf, h, icon, lens, longDate, menu, photo, pickFiles, pill, saveAs, saveBlob, sheet, titleOf, toast } from './ui.js';
 import { back, go } from './nav.js';
 import { addPhotos, dropNote, noteTintOf, pickFolder, pickNoteTint } from './desk.js';
@@ -90,7 +90,7 @@ export function noteScreen(id) {
     [vaulted ? 'Remove encryption' : 'Encrypt note (E2E)', vaulted ? 'lock-open' : 'lock', encryptAction],
     vaulted && ['Lock note now', 'lock', () => { const p = unlockedPass(id); flushVault(p).finally(() => { lockNote(id); back(); toast('Note locked'); }); }],
     [note(id).pinned ? 'Unpin' : 'Pin to the top', 'pin', () => { patch(id, { pinned: !note(id).pinned }); toast(note(id).pinned ? 'Pinned to the top' : 'Unpinned'); }],
-    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id).filter(x => x[0] !== 'Labels'), !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
+    ['Move to folder', 'folder-open', () => pickFolder(id, more)], ...extras(id).filter(x => x[0] !== 'Labels'), ['Export as PDF', 'file-down', () => exportPdf(id, openData)], !vaulted && ['Share', 'share-2', () => share(id)], ['Delete', 'trash-2', () => dropNote(id), { danger: true }]]));
   const pics = h('div', { className: 'pics' }), drawPics = () => {
     pics.replaceChildren(...(note(id)?.images || []).map(name => h('figure', {}, h('button', { className: 'open', ariaLabel: 'Edit picture', onclick: () => go({ photo: name }) }, photo(name, 'Picture in this note')),
       h('button', { className: 'off', ariaLabel: 'Remove picture', onclick: () => { patch(id, { images: note(id).images.filter(x => x !== name) }); drawPics(); } }, icon('x', 15)))));
@@ -430,6 +430,40 @@ async function share(id) {
   const n = note(id), text = plain(n);
   if (navigator.share) { try { return await navigator.share({ title: titleOf(n), text }); } catch (e) { if (e.name === 'AbortError') return; } }
   saveBlob(new Blob([text], { type: 'text/plain' }), titleOf(n) + '.txt'); toast('Saved to Downloads as text');
+}
+async function exportPdf(id, openData) {
+  const n = note(id);
+  if (!n) return;
+  const heading = (n.title || '').trim() || titleOf(n);
+  const metaParts = [longDate(n.updated), ...(n.labels || [])].filter(Boolean);
+  const sections = [metaParts.join(' · ')];
+  if (n.kind === 'List') {
+    const items = (openData ? openData.items : n.items) || [];
+    const active = items.filter(i => i.text?.trim()).map(i => {
+      const box = i.done ? '[x]' : '[ ]';
+      const due = !i.done && i.due > 0 ? ` (${i.due < Date.now() ? 'Overdue' : 'Due'}: ${whenDue(i.due)})` : '';
+      return `${box} ${i.text.trim()}${due}`;
+    });
+    if (active.length) sections.push(active.join('\n'));
+    const arch = (openData ? openData.archived : n.archived) || [];
+    if (arch.length) sections.push('# Archived\n' + arch.filter(i => i.text?.trim()).map(i => `[x] ${i.text.trim()}`).join('\n'));
+  } else {
+    const raw = (openData ? openData.body : n.body) || '';
+    const cleaned = raw.replace(/\[\[([^\]\n]+)\]\]/g, '$1').trim();
+    if (cleaned) sections.push(cleaned);
+  }
+  toast('Creating PDF…');
+  try {
+    const { combine, textToPdf } = await import('./pdf.js');
+    let pdfBlob = await textToPdf(heading, sections.filter(Boolean).join('\n\n'));
+    const imgs = (n.images || []).length ? (await Promise.all(n.images.map(name => blobOf(name).catch(() => null)))).filter(Boolean) : [];
+    if (imgs.length) pdfBlob = await combine([pdfBlob, ...imgs]);
+    const safeName = heading.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Dingo note';
+    saveBlob(pdfBlob, `${safeName}.pdf`);
+    toast('Saved PDF to Downloads');
+  } catch {
+    toast('Couldn’t export this note as PDF.');
+  }
 }
 export async function savePicture(name) { try { saveAs(await url(name), name); } catch (e) { toast(whyNot(e)); } }
 function backlinksOf(id) {
