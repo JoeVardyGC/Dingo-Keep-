@@ -44,6 +44,10 @@ export function add(kind, fields = {}) {
   if (kind === 'Voice') tried('voice'); else if (kind === 'Map') tried('map');
   return n;
 }
+/** A list the app itself needs under a name of its own, the same on every device. */
+export function addList(id, title, items) { add('List', { id, title, items }); tell('remote'); }
+/** A list's lines as another place left them; shown as a change from elsewhere. */
+export function takeItems(id, items) { if (note(id)) { patch(id, { items }); tell('remote'); } }
 /** This person's theme, name and card order, kept with their notes. */
 export function keepLook(look) { if (S.account && !S.demo) { set({ look: { ...look, updated: after(S.lib.look?.updated) } }); touched(); } }
 export const isEmpty = n => !locked(n) && !isVaulted(n) && !n.title?.trim() && !n.body?.trim() && !(n.items || []).some(i => i.text.trim()) && !n.archived?.length && !n.images?.length && !n.audio;
@@ -367,7 +371,7 @@ export async function signOut() {
   closing = true; clearTimeout(timer); clearTimeout(saver);
   lockVault();
   // the next person on this device starts with nothing of theirs
-  if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
+  if (!S.demo) try { localStorage.removeItem(ACCOUNT); for (const k of ['look', 'lock', 'words', 'desktop']) localStorage.removeItem('dingo.' + k); } catch { /* nothing kept */ }
   S.dirty = S.sending = false;
   try { await wipe(); await caches.delete('shared-dingo'); } catch { /* nothing was kept */ }
   location.reload();

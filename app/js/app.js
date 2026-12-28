@@ -14,8 +14,9 @@ import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
 import { canInstall, install } from './install.js';
 import { lockNote } from './vault.js';
+import { linkSpeaks, onLink } from './desktop.js';
 
-speakThrough(toast); applyLook();
+speakThrough(toast); linkSpeaks(toast); onLink(() => { if (nav.settings) layers.settings?.refresh(); }); applyLook();
 const layers = { base: null, settings: null, note: null, map: null, photo: null, file: null, tool: null }, keys = {}, seq = {};
 let stale = false;
 const TOOL = {

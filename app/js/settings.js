@@ -9,6 +9,7 @@ import { nameMe } from './pages.js';
 import { lockOn, setLock } from './lock.js';
 import { lockVault, unlockedCount } from './vault.js';
 import { welcome } from './welcome.js';
+import { canLink, linked, linkState, setLink } from './desktop.js';
 import { forgetWords, knownWords } from './words.js';
 
 const REPO = 'https://github.com/JoeVardyGC/Dingo-Keep-', VERSION = '1.0';
@@ -91,6 +92,7 @@ export function settingsScreen() {
     home: ['Home screen', 'layout-grid', candy.Sky, 'Categories, labels, the + menu, thought of the day', () => [['', row('layout-grid', candy.Sky, 'Home categories', () => arrange('Home categories', 'Choose which ones your home screen shows, and their order. Turn them all off for a simpler home.', () => shelvesInOrder().map(k => [k, SHELVES[k][0]]), 'shelvesOff', 'shelves'), { value: `${Object.keys(SHELVES).length - prefs.shelvesOff.length} on` }),
         row('plus', candy.Grape, 'Customise the + menu', () => arrange('The + menu', 'Choose what it offers', () => CREATE().map(([label, name]) => [label, label, name]), 'createOff')), row('mic', candy.Tomato, 'Home shortcut', self(at2 => pick(at2, Object.entries(SHORTCUTS).map(([k, [label]]) => [k, label]), 'shortcut')), { value: SHORTCUTS[prefs.shortcut]?.[0], sub: 'The button beside +' }),
         flip('sparkles', candy.Tangerine, 'Thought of the day', 'thought', 'A new one every day on your home screen'),
+        canLink && row('list-checks', candy.Mint, 'Link to my desktop', () => { setLink(!linked()); draw(); }, { on: linked(), sub: linkState() }),
         row('tag', candy.Sky, 'Labels', labels, { value: allLabels().length ? String(allLabels().length) : '' })]]],
     you: ['Name and app lock', 'user-round', candy.Tangerine, 'Your name, fingerprint, PIN, encrypted vault', () => [['', row('user-round', candy.Tangerine, 'Your name', nameMe, { value: prefs.name, sub: 'Shown on your desk at first, and above Today’s greeting' }),
         row('lock', candy.Grape, 'App lock', async () => { await setLock(!lockOn()); draw(); }, { on: lockOn(), sub: 'Ask for your fingerprint, face or device PIN when Dingo opens on this device' }),
