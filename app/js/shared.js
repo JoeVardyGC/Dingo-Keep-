@@ -5,6 +5,22 @@ import { go } from './nav.js';
 import { addPhotos } from './desk.js';
 import { count, toast } from './ui.js';
 
+/** PDFs opened with Dingo from the computer's own file manager. They wait here until someone is signed in. */
+let waiting = [];
+export function takeOpened() {
+  if (!S.account || !waiting.length) return;
+  const files = waiting; waiting = [];
+  let last = null;
+  for (const x of files) {
+    if (x.size > 200e6) { toast(`“${x.name}” is over 200 MB, too big to keep.`); continue; }
+    // the same file opened again is not kept twice
+    last = S.lib.files.find(f => f.name === x.name && f.size === x.size) || addFile(x, x.name);
+  }
+  if (last) go({ file: last.id, find: null });
+}
+window.launchQueue?.setConsumer(async p => {
+  try { for (const f of p.files || []) waiting.push(await f.getFile()); takeOpened(); } catch (e) { console.warn('Opened:', e?.message); toast('That file couldn’t be opened.'); }
+});
 let busy = false;
 export async function takeShared() {
   if (busy || !S.account || !window.caches || !await caches.has('shared-dingo')) return;

@@ -8,7 +8,7 @@ import { growAll, noteScreen } from './editor.js';
 import { firstHello, nameMe, thoughtsScreen, todayScreen } from './pages.js';
 import { lockNow } from './lock.js';
 import { picked, settledIn, welcome, welcomed } from './welcome.js';
-import { takeShared } from './shared.js';
+import { takeOpened, takeShared } from './shared.js';
 import { openAsked, ringSoon } from './keep.js';
 import { quiet } from './recorder.js';
 import { filesScreen } from './files.js';
@@ -113,7 +113,7 @@ let waiting = 0;
 function helloSoon() { clearTimeout(waiting); if (!prefs.greeted) waiting = setTimeout(() => { if (!S.account) return; firstHello(); if (!prefs.greeted && !document.querySelector('.box input[autocomplete=given-name]')) helloSoon(); }, 1200); }
 watch(what => {
   if (what === 'remote') settle();
-  if (what === 'open') { settledIn(); $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); openAsked(); ringSoon(); return; }
+  if (what === 'open') { settledIn(); $('#app').replaceChildren(); document.body.classList.remove('welcoming'); $('#app').classList.add('arriving'); setTimeout(() => $('#app').classList.remove('arriving'), 700); draw(); lockNow(); takeShared(); takeOpened(); openAsked(); ringSoon(); return; }
   if (what === 'new') { for (const step of chosen) tried(step); return; }
   if (what === 'status') { drawState(); if (nav.settings) layers.settings?.refresh(); return; }
   if (nav.note || nav.settings || nav.file || nav.tool) stale = true; else refresh();

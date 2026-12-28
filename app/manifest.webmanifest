@@ -6,6 +6,15 @@
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "application/pdf": [".pdf"]
+   },
+   "launch_type": "single-client"
+  }
+ ],
  "display_override": ["window-controls-overlay", "standalone"],
  "background_color": "#0b1030",
  "theme_color": "#0b1030",
