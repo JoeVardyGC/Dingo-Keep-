@@ -62,13 +62,20 @@ const night = matchMedia('(prefers-color-scheme: dark)');
 export const isDark = () => (prefs.theme === 'system' ? night.matches : prefs.theme === 'dark');
 const BAR = { Liquid: '#d6e3fc', Opal: '#a9a4ea', Lagoon: '#5fb0cb', Ember: '#ee9a86', Bloom: '#d79ad4', Meadow: '#84b78c' };
 const BAR_DARK = { Liquid: '#060714', Opal: '#0e0b22', Lagoon: '#06141f', Ember: '#1a0a12', Bloom: '#170a1e', Meadow: '#07150f' };
-let pictureUrl = '';
+let pictureUrl = '', desk = null;
+const light = hex => [1, 3, 5].reduce((n, i, k) => n + parseInt(hex.slice(i, i + 2), 16) * [.3, .59, .11][k], 0);
+const blend = (a, b, part) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * part + parseInt(b.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+/** The linked desktop's colours { accent, soft }, or null for Dingo's own. */
+export function wearDesk(colours) { desk = colours; applyLook(); dispatchEvent(new Event('look')); }
 export function applyLook() {
   const root = document.documentElement, g = PRESETS[prefs.glass] || PRESETS.Crystal;
   root.dataset.theme = isDark() ? 'dark' : 'light';
   root.dataset.wallpaper = prefs.wallpaper; root.toggleAttribute('data-solid', prefs.solid || prefs.clean); root.toggleAttribute('data-clean', prefs.clean); root.toggleAttribute('data-labels', prefs.labels); root.toggleAttribute('data-system-font', prefs.systemFont);
   root.style.setProperty('--gblur', g.blur); root.style.setProperty('--gtint', g.tint); root.style.setProperty('--gsat', g.sat);
-  const bar = isDark() ? (BAR_DARK[prefs.wallpaper] || '#0a0b1e') : (BAR[prefs.wallpaper] || '#a8bfe3');
+  const [deep, pale] = desk ? [desk.accent, desk.soft].sort((a, b) => light(a) - light(b)) : [];
+  root.toggleAttribute('data-desk', !!desk);
+  if (desk) { root.style.setProperty('--deskdeep', deep); root.style.setProperty('--deskpale', pale); }
+  const bar = desk && prefs.wallpaper !== 'Custom' ? (isDark() ? blend(deep, '#05070c', .3) : blend(deep, '#ffffff', .3)) : isDark() ? (BAR_DARK[prefs.wallpaper] || '#0a0b1e') : (BAR[prefs.wallpaper] || '#a8bfe3');
   $('meta[name=theme-color]').content = bar; root.style.setProperty('--bar', bar);
   if (prefs.picture && prefs.wallpaper === 'Custom' && pictureUrl !== prefs.picture.length) {
     const bytes = Uint8Array.from(atob(prefs.picture), c => c.charCodeAt(0));

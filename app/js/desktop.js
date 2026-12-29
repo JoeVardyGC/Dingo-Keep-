@@ -14,7 +14,7 @@ let state = 'off', nudge = null, running = false, say = () => {};
 const hooks = [];
 export const onLink = fn => hooks.push(fn);
 const become = s => { if (s !== state) { state = s; hooks.forEach(f => f()); } };
-export const linkState = () => ({ off: 'Your To Do on the desktop and a list called Desktop stay the same', wait: 'Waiting for the desktop on this computer', on: 'Linked. The list called Desktop is on your desktop' }[state]);
+export const linkState = () => ({ off: 'Your To Do on the desktop and a list called Desktop stay the same', wait: 'Waiting for the desktop on this computer', on: 'Linked. Your Desktop list and your desktop’s colours are here' }[state]);
 
 const rest = ms => new Promise(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); r(); } wake = done; });
 let wake = () => {};

@@ -614,3 +614,11 @@ dialog h2 { font: 700 26px/30px var(--ui); letter-spacing: -.5px; } .box p { col
 .hb-wk-days small { font: 600 11.5px/14px var(--ui); color: var(--soft); }
 .hb-wk-h { font: 700 13px/18px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--soft); padding: 14px 20px 2px; }
 .hb-wk-list .row { min-height: 50px; padding: 7px 18px; }
+
+/* ---- the colours of the desktop it is linked to (js/deskcolours.js); your own picture stays ---- */
+:root[data-desk] { --desk: color-mix(in oklab, var(--deskdeep) 22%, #fff); --panel: color-mix(in oklab, var(--deskdeep) 7%, #fff); --frost: color-mix(in oklab, var(--deskdeep) 9%, rgb(255 255 255 / .86)); --capsule: color-mix(in oklab, var(--deskdeep) 20%, transparent); --pick: var(--deskdeep); }
+:root[data-desk][data-theme=dark] { --desk: color-mix(in oklab, var(--deskdeep) 30%, #05070c); --panel: color-mix(in oklab, var(--deskdeep) 58%, #0a0d14); --frost: color-mix(in oklab, var(--deskdeep) 58%, rgb(10 13 20 / .92)); --capsule: color-mix(in oklab, var(--deskdeep) 55%, transparent); --menu: color-mix(in oklab, var(--deskdeep) 45%, rgb(10 13 20 / .86)); --pick: var(--deskpale); }
+:root[data-desk]:not([data-wallpaper=Custom], [data-theme=dark], [data-clean]) :is(.desktop .title, .desktop .top .mark, .settings .title, .settings h2, .habits .hb-head-txt, .hb-daynav h2, .files section > h2, .binnote, .locked .mark) { --hero: #1d2b50; --heroshade: none; }
+:root[data-desk]:not([data-clean], [data-theme=dark]) .chip.on { color: #fff; }
+:root[data-desk]:not([data-wallpaper=Custom]) #wall { background: radial-gradient(ellipse 80% 60% at 100% 4%, color-mix(in oklab, var(--deskdeep) 34%, #fff), transparent 74%), radial-gradient(ellipse 90% 50% at 0 60%, color-mix(in oklab, var(--deskpale) 60%, #fff), transparent 76%), linear-gradient(color-mix(in oklab, var(--deskdeep) 30%, #fff), color-mix(in oklab, var(--deskdeep) 20%, #fff)); }
+:root[data-desk][data-theme=dark]:not([data-wallpaper=Custom]) #wall { background: radial-gradient(circle 70vmax at 100% 6%, color-mix(in oklab, var(--deskdeep) 85%, transparent), transparent), radial-gradient(circle 70vmax at 0 96%, color-mix(in oklab, var(--deskdeep) 95%, transparent), transparent), var(--desk); }
